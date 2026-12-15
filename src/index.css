@@ -1,0 +1,337 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+[data-theme="light"] {
+  /* Day Theme: 60% Rice Milk · 30% Oxblood Leather · 10% Seafoam Neon */
+  --canvas: #f3ede0;
+  --surface: #f7f2e7;
+  --surface-alt: #eee6d6;
+  --well: #ebe3d2;
+  --hairline: rgba(79, 21, 32, 0.08);
+  --hairline-strong: rgba(79, 21, 32, 0.16);
+
+  /* Neumorphic Soft Lighting (Day: crisp warm highlight + warm oxblood drop) */
+  --neu-light: rgba(255, 255, 255, 0.92);
+  --neu-dark: rgba(79, 21, 32, 0.14);
+  --neu-inset-light: rgba(255, 255, 255, 0.88);
+  --neu-inset-dark: rgba(79, 21, 32, 0.16);
+  --neu-rim: rgba(255, 255, 255, 0.72);
+
+  /* 30% Oxblood Leather hero & structural anchors */
+  --hero-start: #531722;
+  --hero-end: #6b1e2e;
+  --hero-shadow:
+    -8px -8px 20px rgba(255, 255, 255, 0.78),
+    12px 14px 28px rgba(79, 21, 32, 0.28),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.16);
+  --on-hero: #faf6ee;
+  --on-hero-muted: rgba(250, 246, 238, 0.82);
+  --hero-glass: rgba(250, 246, 238, 0.09);
+  --hero-glass-border: rgba(250, 246, 238, 0.2);
+  --hero-glass-shadow:
+    inset 2px 2px 5px rgba(31, 6, 11, 0.28),
+    inset -1px -1px 4px rgba(255, 240, 235, 0.14);
+  --hero-track: rgba(29, 7, 11, 0.35);
+  --hero-fill: #32eeb4;
+  --hero-bar: #300c13;
+  --hero-bar-text: #faf6ee;
+
+  --charcoal: #4a131e;
+  --charcoal-hover: #360c15;
+  --on-charcoal: #faf6ee;
+
+  --text: #2b0d13;
+  --sub: #5e2933;
+  --muted: #76464f;
+
+  /* 10% Seafoam Neon accent + accessible ink pair */
+  --accent: #32eeb4;
+  --accent-hover: #20df9f;
+  --on-accent: #1b070b;
+  --accent-ink: #0a6b4f;
+  --accent-soft: rgba(50, 238, 180, 0.24);
+
+  --safe: #0a6b4f;
+  --safe-bg: rgba(50, 238, 180, 0.22);
+  --warn: #8c4706;
+  --warn-bg: #fcebcf;
+  --danger: #a61c2e;
+  --danger-bg: #fbe4e7;
+
+  --card-shadow:
+    -7px -7px 16px var(--neu-light),
+    9px 9px 20px var(--neu-dark),
+    inset 1px 1px 1px var(--neu-rim);
+  --card-shadow-sm:
+    -3px -3px 8px var(--neu-light),
+    4px 4px 10px var(--neu-dark);
+}
+
+[data-theme="dark"],
+.dark {
+  /* Night Theme: 60% Obsidian Blue · 30% Sand Dune · 10% Hyper Coral */
+  --canvas: #09101d;
+  --surface: #0d1526;
+  --surface-alt: #121d33;
+  --well: #0b1220;
+  --hairline: rgba(216, 195, 158, 0.11);
+  --hairline-strong: rgba(216, 195, 158, 0.22);
+
+  /* Neumorphic Soft Lighting (Night: cool obsidian highlight + deep abyss shadow) */
+  --neu-light: rgba(45, 70, 118, 0.24);
+  --neu-dark: rgba(2, 5, 12, 0.78);
+  --neu-inset-light: rgba(42, 66, 112, 0.22);
+  --neu-inset-dark: rgba(2, 5, 11, 0.85);
+  --neu-rim: rgba(216, 195, 158, 0.08);
+
+  /* 30% Sand Dune hero card & structural typography */
+  --hero-start: #cbb288;
+  --hero-end: #b79b6f;
+  --hero-shadow:
+    -6px -6px 16px rgba(36, 56, 98, 0.26),
+    12px 14px 28px rgba(2, 4, 10, 0.82),
+    inset 1px 1px 1px rgba(255, 245, 224, 0.38);
+  --on-hero: #080d1a;
+  --on-hero-muted: rgba(8, 13, 26, 0.74);
+  --hero-glass: rgba(8, 13, 26, 0.08);
+  --hero-glass-border: rgba(8, 13, 26, 0.16);
+  --hero-glass-shadow:
+    inset 2px 2px 5px rgba(72, 55, 30, 0.18),
+    inset -2px -2px 5px rgba(255, 244, 220, 0.26);
+  --hero-track: rgba(8, 13, 26, 0.22);
+  --hero-fill: #080d1a;
+  --hero-bar: #090f1e;
+  --hero-bar-text: #eae0cd;
+
+  --charcoal: #c8af84;
+  --charcoal-hover: #d6be96;
+  --on-charcoal: #070b14;
+
+  --text: #eae0cd;
+  --sub: #c8b594;
+  --muted: #9a896c;
+
+  /* 10% Hyper Coral accent */
+  --accent: #ff5460;
+  --accent-hover: #ff6e78;
+  --on-accent: #070b14;
+  --accent-ink: #ff707a;
+  --accent-soft: rgba(255, 84, 96, 0.22);
+
+  --safe: #4be3a8;
+  --safe-bg: rgba(75, 227, 168, 0.16);
+  --warn: #e8b86d;
+  --warn-bg: rgba(232, 184, 109, 0.16);
+  --danger: #ff6b78;
+  --danger-bg: rgba(255, 84, 96, 0.2);
+
+  --card-shadow:
+    -6px -6px 14px var(--neu-light),
+    9px 10px 22px var(--neu-dark),
+    inset 1px 1px 1px var(--neu-rim);
+  --card-shadow-sm:
+    -3px -3px 8px var(--neu-light),
+    4px 5px 12px var(--neu-dark);
+}
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "DM Sans", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "DM Sans", system-ui, sans-serif;
+    background-color: var(--canvas);
+    color: var(--text);
+    min-height: 100vh;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "DM Sans", system-ui, sans-serif;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+}
+
+.font-ios-display {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "DM Sans", system-ui, sans-serif;
+  letter-spacing: -0.028em;
+}
+
+.font-mono-tabular {
+  font-family: "SF Mono", ui-monospace, "JetBrains Mono", monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Minimalist iOS + Neumorphic Surface Primitives */
+.ios-card {
+  background-color: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 26px;
+  box-shadow: var(--card-shadow);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ios-hero-card {
+  background: linear-gradient(155deg, var(--hero-start) 0%, var(--hero-end) 100%);
+  color: var(--on-hero);
+  border-radius: 28px;
+  box-shadow: var(--hero-shadow);
+}
+
+.ios-glass-tile {
+  background-color: var(--hero-glass);
+  border: 1px solid var(--hero-glass-border);
+  border-radius: 18px;
+  box-shadow: var(--hero-glass-shadow);
+  backdrop-filter: blur(8px);
+}
+
+.ios-well {
+  background-color: var(--well);
+  border-radius: 16px;
+  box-shadow:
+    inset 3px 3px 7px var(--neu-inset-dark),
+    inset -3px -3px 7px var(--neu-inset-light);
+}
+
+.ios-track {
+  background-color: var(--well);
+  box-shadow:
+    inset 2px 2px 4px var(--neu-inset-dark),
+    inset -2px -2px 4px var(--neu-inset-light);
+}
+
+.ios-dial {
+  background-color: var(--surface);
+  box-shadow:
+    inset 4px 4px 10px var(--neu-inset-dark),
+    inset -4px -4px 10px var(--neu-inset-light);
+}
+
+.ios-switch-track {
+  background-color: var(--well);
+  box-shadow:
+    inset 2px 2px 5px var(--neu-inset-dark),
+    inset -2px -2px 5px var(--neu-inset-light);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.ios-switch-track.is-on {
+  background-color: var(--accent);
+  box-shadow:
+    inset 1px 1px 4px rgba(0, 0, 0, 0.22),
+    0 0 0 1px rgba(0, 0, 0, 0.04);
+}
+
+.ios-switch-thumb {
+  background-color: var(--surface);
+  box-shadow:
+    -2px -2px 4px var(--neu-light),
+    2px 2px 5px var(--neu-dark);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+}
+
+.ios-btn {
+  border-radius: 14px;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  cursor: pointer;
+}
+
+.ios-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.ios-btn-charcoal {
+  background-color: var(--charcoal);
+  color: var(--on-charcoal);
+  box-shadow:
+    0 8px 18px -6px var(--neu-dark),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.18);
+}
+
+.ios-btn-charcoal:hover:not(:disabled) {
+  background-color: var(--charcoal-hover);
+}
+
+.ios-btn-accent {
+  background-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow:
+    0 6px 16px -4px var(--neu-dark),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.35);
+}
+
+.ios-btn-accent:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.ios-btn-soft {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--card-shadow-sm);
+}
+
+.ios-btn-soft:hover:not(:disabled) {
+  background-color: var(--surface-alt);
+}
+
+.ios-btn-soft:active:not(:disabled) {
+  box-shadow:
+    inset 2px 2px 5px var(--neu-inset-dark),
+    inset -2px -2px 5px var(--neu-inset-light);
+}
+
+.ios-input {
+  background-color: var(--well);
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  box-shadow:
+    inset 3px 3px 7px var(--neu-inset-dark),
+    inset -3px -3px 7px var(--neu-inset-light);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ios-input:focus {
+  outline: none;
+  background-color: var(--surface);
+  border-color: var(--accent);
+  box-shadow:
+    inset 2px 2px 5px var(--neu-inset-dark),
+    0 0 0 3px var(--accent-soft);
+}
+
+.ios-input::placeholder {
+  color: var(--muted);
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

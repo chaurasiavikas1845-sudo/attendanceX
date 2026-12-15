@@ -1,0 +1,6 @@
+{
+  "name": "MMMUT Attendance Tracker",
+  "description": "Automatic GPS geofence attendance and 75% semester eligibility tracker with tactile oxblood leather and parchment styling.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
