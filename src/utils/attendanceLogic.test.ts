@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateStats,
+  formatDuration,
   formatSecondsMMSS,
   getActiveSubjects,
   getActiveTimetable,
   getBunkOrRecoveryAdvice,
+  getNextClassInfo,
   getSlotCredits,
+  getSlotDurationMinutes,
   getSlotZoneId,
   getZoneDistanceInfo,
   haversineMeters,
@@ -28,6 +31,84 @@ test('parseTimeToMinutes and formatSecondsMMSS compute exact boundaries', () => 
   assert.equal(formatSecondsMMSS(-5), '00:00');
   assert.equal(formatSecondsMMSS(125), '02:05');
   assert.equal(formatSecondsMMSS(9999), '15:00');
+});
+
+test('formatDuration and getSlotDurationMinutes format hours and minutes accurately', () => {
+  assert.equal(formatDuration(60), '1 hr');
+  assert.equal(formatDuration(90), '1 hr 30 min');
+  assert.equal(formatDuration(120), '2 hr');
+  assert.equal(formatDuration(150), '2 hr 30 min');
+  assert.equal(formatDuration(45), '45 min');
+  assert.equal(formatDuration(100), '1 hr 40 min');
+  assert.equal(formatDuration(0), '0 min');
+  assert.equal(getSlotDurationMinutes({ start: '09:30', end: '11:10' }), 100);
+  assert.equal(getSlotDurationMinutes({ start: '09:30', end: '10:20' }), 50);
+});
+
+test('getNextClassInfo computes dynamic countdown, ongoing fallback, and empty states', () => {
+  const slots: TimetableSlot[] = [
+    {
+      id: 'S2',
+      day: 'Tuesday',
+      start: '10:20',
+      end: '11:10',
+      subject: 'BSM-160',
+      type: 'Lecture',
+      zoneId: 'CLASSROOM',
+      baseCredits: 1,
+      group: null,
+      room: 'TL-205',
+    },
+    {
+      id: 'S1',
+      day: 'Tuesday',
+      start: '09:30',
+      end: '10:20',
+      subject: 'BSM-181',
+      type: 'Lecture',
+      zoneId: 'CLASSROOM',
+      baseCredits: 1,
+      group: null,
+      room: 'TL-205',
+    },
+    {
+      id: 'S3',
+      day: 'Tuesday',
+      start: '12:50',
+      end: '13:40',
+      subject: 'BIT-156',
+      type: 'Lecture',
+      zoneId: 'CLASSROOM',
+      baseCredits: 1,
+      group: null,
+      room: 'TL-205',
+    },
+  ];
+
+  // 45 min before 09:30 (08:45)
+  assert.equal(getNextClassInfo(slots, {}, '2026-12-15', 8 * 60 + 45).countdownText, '45 min');
+  // 1 hr before 09:30 (08:30)
+  assert.equal(getNextClassInfo(slots, {}, '2026-12-15', 8 * 60 + 30).countdownText, '1 hr');
+  // 1 hr 25 min before 09:30 (08:05)
+  assert.equal(getNextClassInfo(slots, {}, '2026-12-15', 8 * 60 + 5).countdownText, '1 hr 25 min');
+  // 2 hr 10 min before 09:30 (07:20)
+  assert.equal(getNextClassInfo(slots, {}, '2026-12-15', 7 * 60 + 20).countdownText, '2 hr 10 min');
+
+  // While S1 (09:30-10:20) is ongoing at 09:45 -> countdown to following class S2 (10:20) = 35 min
+  const ongoing = getNextClassInfo(slots, {}, '2026-12-15', 9 * 60 + 45);
+  assert.equal(ongoing.nextSlot?.id, 'S2');
+  assert.equal(ongoing.countdownText, '35 min');
+
+  // When S2 is cancelled, skips to S3 (12:50) -> 185 min = 3 hr 5 min
+  const skipped = getNextClassInfo(slots, { '2026-12-15_S2': true }, '2026-12-15', 9 * 60 + 45);
+  assert.equal(skipped.nextSlot?.id, 'S3');
+  assert.equal(skipped.countdownText, '3 hr 5 min');
+
+  // During last class S3 (13:00) -> No upcoming classes
+  assert.equal(getNextClassInfo(slots, {}, '2026-12-15', 13 * 60).countdownText, 'No upcoming classes');
+
+  // Holiday -> No upcoming classes
+  assert.equal(getNextClassInfo(slots, {}, '2026-12-15', 8 * 60 + 45, true).countdownText, 'No upcoming classes');
 });
 
 test('haversineMeters calculates campus proximity accurately', () => {

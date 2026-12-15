@@ -158,7 +158,7 @@ export function HistoryTab({
               className="ios-input w-full px-3 py-2.5 text-xs font-medium"
             >
               <option value="1">Lecture / Tutorial (1 Credit)</option>
-              <option value="2">2-Hour Lab Session (2 Credits)</option>
+              <option value="2">Lab Session (2 Credits)</option>
             </select>
           </div>
 

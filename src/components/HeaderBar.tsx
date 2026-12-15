@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Users,
 } from 'lucide-react';
 import type { TabId, ThemeMode } from '../types/attendance';
 import { ThemeToggle } from './ThemeToggle';
@@ -21,6 +22,7 @@ const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof Lay
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
   { id: 'holidays', label: 'Holidays', shortLabel: 'Holidays', icon: CalendarX2 },
   { id: 'zones', label: 'GPS Zones', shortLabel: 'Zones', icon: MapPin },
+  { id: 'section', label: 'Section', shortLabel: 'Section', icon: Users },
   { id: 'developer', label: 'Developer', shortLabel: 'Developer', icon: Code2 },
   { id: 'history', label: 'Logs & Backup', shortLabel: 'Logs', icon: FileSpreadsheet },
 ];

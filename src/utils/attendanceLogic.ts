@@ -59,6 +59,64 @@ export function parseTimeToMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
+export function getSlotDurationMinutes(slot: Pick<TimetableSlot, 'start' | 'end'>): number {
+  return Math.max(0, parseTimeToMinutes(slot.end) - parseTimeToMinutes(slot.start));
+}
+
+export function formatDuration(totalMinutes: number): string {
+  const safeMinutes = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safeMinutes / 60);
+  const mins = safeMinutes % 60;
+  if (hours > 0 && mins > 0) return `${hours} hr ${mins} min`;
+  if (hours > 0) return `${hours} hr`;
+  return `${mins} min`;
+}
+
+export interface NextClassInfo {
+  nextSlot: TimetableSlot | null;
+  minutesRemaining: number | null;
+  countdownText: string;
+}
+
+export function getNextClassInfo(
+  todaysClasses: TimetableSlot[],
+  cancelledSlots: Record<string, boolean>,
+  dateKey: string,
+  currentMinutes: number,
+  holidayActive = false
+): NextClassInfo {
+  if (holidayActive) {
+    return {
+      nextSlot: null,
+      minutesRemaining: null,
+      countdownText: 'No upcoming classes',
+    };
+  }
+
+  const nextSlot = [...todaysClasses]
+    .sort((a, b) => parseTimeToMinutes(a.start) - parseTimeToMinutes(b.start))
+    .find(
+      (slot) =>
+        parseTimeToMinutes(slot.start) > currentMinutes &&
+        !isSlotCancelled(cancelledSlots, dateKey, slot.id)
+    );
+
+  if (!nextSlot) {
+    return {
+      nextSlot: null,
+      minutesRemaining: null,
+      countdownText: 'No upcoming classes',
+    };
+  }
+
+  const minutesRemaining = Math.max(0, parseTimeToMinutes(nextSlot.start) - currentMinutes);
+  return {
+    nextSlot,
+    minutesRemaining,
+    countdownText: formatDuration(minutesRemaining),
+  };
+}
+
 export function formatSecondsMMSS(totalSec: number): string {
   const clamped = Math.min(REQUIRED_DWELL_SECONDS, Math.max(0, Math.floor(totalSec)));
   const m = String(Math.floor(clamped / 60)).padStart(2, '0');

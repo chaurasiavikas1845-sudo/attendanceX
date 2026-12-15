@@ -1,4 +1,4 @@
-import type { BatchGroup, StudentRecord } from "../types/attendance";
+import type { BatchGroup, StudentGender, StudentRecord } from "../types/attendance.ts";
 
 export const STUDENT_DATABASE_RAW: Record<string, [string, string, BatchGroup]> = {
   "2026011001": [
@@ -5603,10 +5603,40 @@ export const STUDENT_DATABASE_RAW: Record<string, [string, string, BatchGroup]> 
   ]
 };
 
+const FEMALE_FIRST_NAMES = new Set([
+  'Aanya', 'Aarushi', 'Aastha', 'Aditi', 'Aishwarya', 'Akanksha', 'Akshita', 'Amrita', 'Anamika',
+  'Ananya', 'Anchal', 'Anjali', 'Ankita', 'Annu', 'Annya', 'Anshika', 'Anshima', 'Antra', 'Anupriya',
+  'Anuradha', 'Anushka', 'Anwita', 'Aparna', 'Aradhana', 'Aradhya', 'Arpita', 'Arya', 'Ashwika',
+  'Avani', 'Avika', 'Ayushi', 'Bhumi', 'Chahat', 'Chetna', 'Deeksha', 'Deepika', 'Diksha', 'Dimpal',
+  'Disha', 'Divya', 'Divyanka', 'Divyanshi', 'Ekta', 'Epshita', 'Gargi', 'Gauri', 'Haripriya',
+  'Harshita', 'Ira', 'Ishita', 'Janshi', 'Janvi', 'Jyoti', 'Kaira', 'Kanak', 'Kanishka', 'Kashish',
+  'Kavya', 'Khushboo', 'Kiran', 'Komal', 'Kratika', 'Ku', 'Kumari', 'Laranya', 'Laxmi', 'Madhumita',
+  'Mahi', 'Manya', 'Megha', 'Misthi', 'Mukti', 'Naincy', 'Namrata', 'Nandini', 'Natasha', 'Navya',
+  'Nida', 'Nidhi', 'Nirali', 'Nisha', 'Nitya', 'Palak', 'Pallavi', 'Pari', 'Payal', 'Prachi',
+  'Pragati', 'Pragya', 'Pranjali', 'Pratibha', 'Pratiksha', 'Pratima', 'Priya', 'Priyambada',
+  'Priyanka', 'Ravina', 'Rekha', 'Renu', 'Richa', 'Riddhima', 'Ridhima', 'Rishita', 'Riya', 'Saanvi',
+  'Sadaf', 'Sagarika', 'Sakshi', 'Sameeksha', 'Samriddhi', 'Samridhi', 'Sana', 'Saniya', 'Sanskriti',
+  'Satakshi', 'Saumya', 'Shabnoor', 'Shagun', 'Shalu', 'Shikha', 'Shivangi', 'Shivanshi', 'Shivika',
+  'Shraddha', 'Shreya', 'Shrishti', 'Shristi', 'Shriyanshi', 'Shruti', 'Shubhangini', 'Siddhi',
+  'Simran', 'Smriti', 'Sneha', 'Somya', 'Srashti', 'Srishti', 'Sristy', 'Subhana', 'Suhani', 'Swara',
+  'Swati', 'Swetika', 'Tanisha', 'Tanu', 'Tashu', 'Tasmiya', 'Trisha', 'Upasna', 'Uttara', 'Vaibhavi',
+  'Vaishnavi', 'Vaishno', 'Vanshika', 'Vibhavari', 'Yahvi', 'Yashi', 'Yashika',
+]);
+
+const FEMALE_ROLL_OVERRIDES = new Set(['2026031154', '2026071063']);
+
+function inferStudentGender(roll: string, fullName: string): StudentGender {
+  const firstName = fullName.trim().split(/\s+/)[0] || '';
+  if (FEMALE_ROLL_OVERRIDES.has(roll) || FEMALE_FIRST_NAMES.has(firstName)) {
+    return 'female';
+  }
+  return 'male';
+}
+
 export const STUDENT_DATABASE: Record<string, StudentRecord> = Object.fromEntries(
   Object.entries(STUDENT_DATABASE_RAW).map(([roll, [fullName, branch, batch]]) => [
     roll,
-    { fullName, branch, batch },
+    { fullName, branch, batch, gender: inferStudentGender(roll, fullName) },
   ])
 );
 

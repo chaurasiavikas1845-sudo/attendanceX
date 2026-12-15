@@ -10,10 +10,12 @@ import type {
 import {
   WEEKDAYS,
   calculateStats,
+  formatDuration,
   getActiveSubjects,
   getActiveTimetable,
   getBunkOrRecoveryAdvice,
   getSlotCredits,
+  getSlotDurationMinutes,
   getSlotZoneId,
   isSlotCancelled,
   isSlotLocked,
@@ -141,8 +143,8 @@ export function DashboardSummaryCard({
       >
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div>
-            <div className="font-medium text-[var(--text)]">2-Hour Labs = 2 Credits</div>
-            <div className="text-[11px] text-[var(--muted)]">100-min practical sessions</div>
+            <div className="font-medium text-[var(--text)]">Lab = 2 Credits</div>
+            <div className="text-[11px] text-[var(--muted)]">Practical lab sessions</div>
           </div>
           <span className="relative inline-flex items-center shrink-0">
             <input
@@ -409,6 +411,7 @@ export function DashboardTab({
                         const subj = subjects.find((x) => x.code === slot.subject);
                         const zone = zones[getSlotZoneId(slot, user.branch)];
                         const credits = getSlotCredits(slot, appState.settings.doubleLabCredit);
+                        const duration = formatDuration(getSlotDurationMinutes(slot));
                         const locked =
                           isToday &&
                           isSlotLocked(appState.lockedSlotsToday, now.dateKey, slot.id, now.minutes);
@@ -457,7 +460,7 @@ export function DashboardTab({
                               </div>
 
                               <div className="text-[11px] text-[var(--muted)]">
-                                {slot.type} · Room{' '}
+                                {slot.type} · {duration} · Room{' '}
                                 {slot.room || (zone ? zone.name : slot.zoneId)} · {credits} Credit(s)
                               </div>
                             </div>

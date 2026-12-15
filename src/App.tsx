@@ -7,8 +7,10 @@ import { HistoryTab } from './components/HistoryTab';
 import { HolidaysTab } from './components/HolidaysTab';
 import { LiveEngineBanner } from './components/LiveEngineBanner';
 import { ResetModal } from './components/ResetModal';
+import { SectionTab } from './components/SectionTab';
 import { ToastContainer } from './components/ToastContainer';
 import { ZonesTab } from './components/ZonesTab';
+import { createStudentSession, syncStudentAttendance } from './services/crApi';
 import { DEFAULT_ZONES } from './data/schedules';
 import { STUDENT_DATABASE } from './data/students';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -29,6 +31,8 @@ import {
   EVENING_LOCK_MINUTES,
   REQUIRED_DWELL_SECONDS,
   buildBranchZones,
+  calculateStats,
+  getActiveSubjects,
   getActiveTimetable,
   getEffectiveNow,
   getFreshUserState,
@@ -95,6 +99,7 @@ export default function App() {
   const [now, setNow] = useState<EffectiveNow>(() => getEffectiveNow());
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [resetOpen, setResetOpen] = useState(false);
+  const [studentToken, setStudentToken] = useState<string | null>(null);
 
   const lastTickRef = useRef<number>(Date.now());
 
@@ -124,6 +129,39 @@ export default function App() {
   useEffect(() => {
     setZones(getSharedZones(user?.branch));
   }, [user]);
+
+  const ensureStudentSession = useCallback(async (): Promise<string | null> => {
+    if (!user) return null;
+    if (studentToken) return studentToken;
+    try {
+      const res = await createStudentSession(user.username);
+      setStudentToken(res.token);
+      return res.token;
+    } catch {
+      return null;
+    }
+  }, [user, studentToken]);
+
+  useEffect(() => {
+    if (!user) {
+      setStudentToken(null);
+      return;
+    }
+    let cancelled = false;
+    const sync = async () => {
+      const tok = studentToken || (await ensureStudentSession());
+      if (!tok || cancelled) return;
+      const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
+      await syncStudentAttendance(tok, {
+        attendedCredits: stats.totalAttended,
+        conductedCredits: stats.totalConducted,
+      }).catch(() => {});
+    };
+    sync();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, appState.logs, studentToken, ensureStudentSession]);
 
   const buildLogEntry = useCallback(
     (
@@ -354,6 +392,7 @@ export default function App() {
 
   const handleAuthenticated = useCallback((profile: StudentProfile) => {
     setActiveSessionUsername(profile.username);
+    setStudentToken(null);
     setUser(profile);
     setAppState(loadUserAppState(profile.username));
     setZones(getSharedZones(profile.branch));
@@ -362,6 +401,7 @@ export default function App() {
 
   const handleLogout = useCallback(() => {
     setActiveSessionUsername(null);
+    setStudentToken(null);
     setUser(null);
     setAppState(getFreshUserState());
     showToast('Logged out cleanly', 'info');
@@ -749,6 +789,15 @@ export default function App() {
                 onCaptureZoneGPS={handleCaptureZoneGPS}
                 onUpdateZoneField={handleUpdateZoneField}
                 onDemoSetAllZones={handleDemoSetAllZones}
+              />
+            )}
+
+            {activeTab === 'section' && (
+              <SectionTab
+                user={user}
+                studentToken={studentToken}
+                onEnsureStudentSession={ensureStudentSession}
+                onNotify={showToast}
               />
             )}
 

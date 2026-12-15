@@ -10,6 +10,8 @@ import {
   saveUserAppState,
 } from '../utils/storage';
 import { ThemeToggle } from './ThemeToggle';
+import { AdminCRPanel } from './AdminCRPanel';
+import { CRPortalPanel } from './CRPortalPanel';
 
 interface AuthScreenProps {
   theme: ThemeMode;
@@ -19,6 +21,7 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: AuthScreenProps) {
+  const [portalMode, setPortalMode] = useState<'student' | 'cr' | 'admin'>('student');
   const [rollInput, setRollInput] = useState('');
   const [pendingRoll, setPendingRoll] = useState<string | null>(null);
   const [pendingIsNew, setPendingIsNew] = useState(false);
@@ -85,6 +88,40 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
       onAuthenticated({ ...account, ...pendingStudent });
     }
   };
+
+  if (portalMode === 'cr') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-5 sm:p-8 relative">
+        <div className="fixed top-5 right-5 z-40">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
+        <div className="w-full max-w-5xl my-auto">
+          <CRPortalPanel
+            onNotify={onNotify}
+            onBack={() => setPortalMode('student')}
+            backLabel="Back to Student Login"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (portalMode === 'admin') {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-5 sm:p-8 relative">
+        <div className="fixed top-5 right-5 z-40">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
+        <div className="w-full max-w-6xl my-auto">
+          <AdminCRPanel
+            onNotify={onNotify}
+            onBack={() => setPortalMode('student')}
+            backLabel="Back to Student Login"
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-5 sm:p-8 relative">
@@ -235,9 +272,28 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
           )}
         </div>
 
-        <p className="text-center text-xs text-[var(--muted)]">
-          Enter your university roll number to load your timetable.
-        </p>
+        <div className="space-y-2 text-center">
+          <p className="text-xs text-[var(--muted)]">
+            Enter your university roll number to load your timetable.
+          </p>
+          <div className="flex items-center justify-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={() => setPortalMode('cr')}
+              className="font-medium text-[var(--sub)] hover:text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
+            >
+              CR Portal Login
+            </button>
+            <span aria-hidden="true" className="text-[var(--muted)]">·</span>
+            <button
+              type="button"
+              onClick={() => setPortalMode('admin')}
+              className="font-medium text-[var(--sub)] hover:text-[var(--text)] underline-offset-4 hover:underline cursor-pointer"
+            >
+              Admin CR Management
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

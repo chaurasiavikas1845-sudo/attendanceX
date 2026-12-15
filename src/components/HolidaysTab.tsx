@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { EffectiveNow, StudentProfile, UserAppState } from '../types/attendance';
 import {
+  formatDuration,
   getActiveSubjects,
   getActiveTimetable,
+  getSlotDurationMinutes,
   isSlotCancelled,
   isSlotLocked,
 } from '../utils/attendanceLogic';
@@ -189,7 +191,8 @@ export function HolidaysTab({
                       <span className={`font-medium ${statusTone}`}>· {statusText}</span>
                     </div>
                     <div className="text-[11px] text-[var(--muted)]">
-                      {subj ? subj.name : ''} · {slot.type} · Room {slot.room || '—'}
+                      {subj ? subj.name : ''} · {slot.type} ·{' '}
+                      {formatDuration(getSlotDurationMinutes(slot))} · Room {slot.room || '—'}
                     </div>
                   </div>
 

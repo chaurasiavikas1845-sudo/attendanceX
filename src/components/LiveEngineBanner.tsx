@@ -9,10 +9,13 @@ import type {
 import {
   EVENING_LOCK_MINUTES,
   REQUIRED_DWELL_SECONDS,
+  formatDuration,
   formatSecondsMMSS,
   getActiveSubjects,
   getActiveTimetable,
+  getNextClassInfo,
   getSlotCredits,
+  getSlotDurationMinutes,
   getSlotZoneId,
   getZoneDistanceInfo,
   isDayHoliday,
@@ -46,26 +49,29 @@ export function LiveEngineBanner({
   const subjects = getActiveSubjects(user.branch);
   const todaysClasses = timetable.filter((s) => s.day === now.dayName);
 
-  const activeSlot = todaysClasses.find((s) => {
+  const sortedToday = [...todaysClasses].sort(
+    (a, b) => parseTimeToMinutes(a.start) - parseTimeToMinutes(b.start)
+  );
+
+  const activeSlot = sortedToday.find((s) => {
     const startMin = parseTimeToMinutes(s.start);
     const endMin = parseTimeToMinutes(s.end);
     return now.minutes >= startMin && now.minutes < endMin;
   });
 
-  const nextSlot = !activeSlot
-    ? todaysClasses.find(
-        (s) =>
-          parseTimeToMinutes(s.start) > now.minutes &&
-          !isSlotCancelled(appState.cancelledSlots, now.dateKey, s.id)
-      )
-    : undefined;
+  const nextClassInfo = getNextClassInfo(
+    sortedToday,
+    appState.cancelledSlots,
+    now.dateKey,
+    now.minutes,
+    holidayActive
+  );
 
   let primaryWord = 'Standby';
   let secondaryWord = 'Today';
   let meta = '';
   let zoneName = 'No Active Zone';
   let distanceDisplay = '—';
-  let countdown = isPast6PM ? 'Locked' : 'Done';
   let statusBarLabel = isPast6PM ? 'Records locked after 6:00 PM' : 'Unlocks until 6:00 PM';
   let showDwell = false;
   let currentDwell = 0;
@@ -77,7 +83,6 @@ export function LiveEngineBanner({
     meta = 'All classes suspended today. Zero absences recorded.';
     zoneName = 'Exempt';
     distanceDisplay = 'Paused';
-    countdown = 'Off';
     statusBarLabel = 'Holiday active for today';
   } else if (activeSlot) {
     const subj = subjects.find((x) => x.code === activeSlot.subject);
@@ -86,13 +91,14 @@ export function LiveEngineBanner({
     const locked = isSlotLocked(appState.lockedSlotsToday, now.dateKey, activeSlot.id, now.minutes);
     const existingLog = appState.logs.find((l) => l.uniqueKey === uniqueKey);
 
+    const activeDuration = formatDuration(getSlotDurationMinutes(activeSlot));
+
     if (cancelled) {
       primaryWord = activeSlot.subject;
       secondaryWord = 'Cancelled';
-      meta = `${now.dayName} · ${activeSlot.start}–${activeSlot.end} · Excluded from totals`;
+      meta = `${now.dayName} · ${activeSlot.start}–${activeSlot.end} (${activeDuration}) · Excluded from totals`;
       zoneName = 'Cancelled';
       distanceDisplay = '—';
-      countdown = 'Skipped';
       statusBarLabel = 'Class cancelled today';
     } else {
       showCancelBtn = !locked;
@@ -103,7 +109,7 @@ export function LiveEngineBanner({
       const credits = getSlotCredits(activeSlot, appState.settings.doubleLabCredit);
       primaryWord = activeSlot.subject;
       secondaryWord = subj ? subj.name : activeSlot.type;
-      meta = `${activeSlot.start}–${activeSlot.end} · Room ${activeSlot.room || '—'} · ${credits} Credit(s)`;
+      meta = `${activeSlot.start}–${activeSlot.end} (${activeDuration}) · Room ${activeSlot.room || '—'} · ${credits} Credit(s)`;
       zoneName = distInfo.zone ? distInfo.zone.name : activeSlot.zoneId;
 
       if (!distInfo.calibrated || !distInfo.zone || distInfo.zone.lat === null || distInfo.zone.lng === null) {
@@ -114,27 +120,22 @@ export function LiveEngineBanner({
         distanceDisplay = 'Waiting';
       }
 
-      const endMin = parseTimeToMinutes(activeSlot.end);
-      const minsLeft = Math.max(0, endMin - now.minutes - 1);
-      const secsLeft = 59 - now.seconds;
-      countdown = `${minsLeft}m ${String(secsLeft).padStart(2, '0')}s`;
-
       if (locked && existingLog && existingLog.status === 'PRESENT') {
         statusBarLabel = 'Present & Locked for Today';
       } else {
         statusBarLabel = `15m Dwell: ${formatSecondsMMSS(currentDwell)} / 15:00`;
       }
     }
-  } else if (nextSlot) {
+  } else if (nextClassInfo.nextSlot) {
+    const nextSlot = nextClassInfo.nextSlot;
+    const subj = subjects.find((x) => x.code === nextSlot.subject);
     const zoneId = getSlotZoneId(nextSlot, user.branch);
     const distInfo = getZoneDistanceInfo(zoneId, zones, liveGPS);
-    const minsUntil = parseTimeToMinutes(nextSlot.start) - now.minutes;
-    primaryWord = nextSlot.subject;
-    secondaryWord = `Starts ${nextSlot.start}`;
-    meta = `Free window · ${nextSlot.type} in ${minsUntil} mins`;
+    primaryWord = 'Next Class';
+    secondaryWord = nextSlot.subject;
+    meta = `${subj ? subj.name : nextSlot.type} · Starts ${nextSlot.start}`;
     zoneName = distInfo.zone ? distInfo.zone.name : nextSlot.zoneId;
     distanceDisplay = distInfo.distance !== null ? `${distInfo.distance} m` : '—';
-    countdown = `${minsUntil} min`;
     statusBarLabel = 'Background GPS standing by for next class';
   } else {
     primaryWord = now.dayName === 'Sunday' ? 'Sunday' : 'All Classes';
@@ -193,11 +194,13 @@ export function LiveEngineBanner({
         </div>
 
         <div className="ios-glass-tile p-4 space-y-1">
-          <div className="text-[11px] font-normal text-[var(--on-hero-muted)]">
-            {activeSlot ? 'Time Remaining' : 'Daily Lock'}
-          </div>
-          <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
-            {countdown}
+          <div className="text-[11px] font-normal text-[var(--on-hero-muted)]">Next Class</div>
+          <div
+            className={`${
+              nextClassInfo.nextSlot ? 'text-lg' : 'text-sm leading-snug'
+            } font-semibold font-mono-tabular text-[var(--on-hero)]`}
+          >
+            {nextClassInfo.countdownText}
           </div>
         </div>
       </div>
