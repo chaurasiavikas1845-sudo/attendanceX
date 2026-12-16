@@ -1,0 +1,381 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Authenticated MMMUT student, CR, or Admin profile linked 1:1 with a Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roll": {
+          "type": "string",
+          "description": "Verified college roll number",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "College or verified account email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "section": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "MAIN_CR", "CO_CR", "GIRL_CR", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "roll", "email", "fullName", "branch", "section", "branchId", "role", "createdAt", "updatedAt"]
+    },
+    "StudentDirectoryRecord": {
+      "title": "Student Directory Record",
+      "description": "Verified MMMUT student binding enforcing 1 roll number per account.",
+      "type": "object",
+      "properties": {
+        "roll": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 10,
+          "maxLength": 80
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "section": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "batch": {
+          "type": "string",
+          "enum": ["P1/T1", "P2/T2"]
+        },
+        "boundUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roll", "email", "fullName", "branch", "section", "batch", "boundUid", "updatedAt"]
+    },
+    "AttendanceLedger": {
+      "title": "Attendance Ledger",
+      "description": "Student semester attendance totals and synced state.",
+      "type": "object",
+      "properties": {
+        "roll": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "attendedCredits": {
+          "type": "number"
+        },
+        "conductedCredits": {
+          "type": "number"
+        },
+        "logsCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roll", "ownerUid", "branch", "attendedCredits", "conductedCredits", "logsCount", "updatedAt"]
+    },
+    "CRRoster": {
+      "title": "Section CR Roster",
+      "description": "Assigned Main CR, Co-CR, and Girl CR display record per branch section.",
+      "type": "object",
+      "properties": {
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "mainCrRoll": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "mainCrName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "mainCrActive": {
+          "type": "boolean"
+        },
+        "mainCrCanGeofence": {
+          "type": "boolean"
+        },
+        "coCrRoll": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "coCrName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "coCrActive": {
+          "type": "boolean"
+        },
+        "coCrCanGeofence": {
+          "type": "boolean"
+        },
+        "girlCrRoll": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "girlCrName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "girlCrActive": {
+          "type": "boolean"
+        },
+        "girlCrCanGeofence": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["branchId", "branch", "mainCrRoll", "mainCrName", "mainCrActive", "mainCrCanGeofence", "coCrRoll", "coCrName", "coCrActive", "coCrCanGeofence", "girlCrRoll", "girlCrName", "girlCrActive", "girlCrCanGeofence", "updatedAt"]
+    },
+    "SectionGeofence": {
+      "title": "Section Geofence Settings",
+      "description": "Authoritative GPS coordinates and permitted radius managed by Admin and assigned Section CRs.",
+      "type": "object",
+      "properties": {
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "globalEnabled": {
+          "type": "boolean"
+        },
+        "zoneCount": {
+          "type": "number"
+        },
+        "updatedByRole": {
+          "type": "string",
+          "enum": ["admin", "MAIN_CR", "CO_CR", "GIRL_CR"]
+        },
+        "updatedById": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["branchId", "branch", "enabled", "globalEnabled", "zoneCount", "updatedByRole", "updatedById", "updatedAt"]
+    },
+    "GeofenceLog": {
+      "title": "Geofence Activity Log",
+      "description": "Audit trail entry for geofence configuration updates by Admin or CRs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "MAIN_CR", "CO_CR", "GIRL_CR"]
+        },
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "userName", "role", "branchId", "action", "details", "timestamp"]
+    },
+    "OtpChallenge": {
+      "title": "OTP Challenge",
+      "description": "Server/Cloud-Functions-only hashed OTP challenge document. Never accessible to clients.",
+      "type": "object",
+      "properties": {
+        "roll": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 80
+        },
+        "otpHash": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "attempts": {
+          "type": "number"
+        }
+      },
+      "required": ["roll", "email", "otpHash", "expiresAtMs", "attempts"]
+    },
+    "AdminUser": {
+      "title": "Admin Allowlist",
+      "description": "Admin UIDs authorized for global administration.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private user account profiles with PII isolated to owner and Admin."
+    },
+    "/students/{roll}": {
+      "schema": { "$ref": "#/entities/StudentDirectoryRecord" },
+      "description": "Verified roll-number-to-account binding records enforcing 1:1 student ownership."
+    },
+    "/attendanceLedgers/{roll}": {
+      "schema": { "$ref": "#/entities/AttendanceLedger" },
+      "description": "Student semester attendance summary synced for authenticated owner."
+    },
+    "/crRosters/{branchId}": {
+      "schema": { "$ref": "#/entities/CRRoster" },
+      "description": "Section CR assignment metadata (no PII emails) managed by Admin."
+    },
+    "/sectionGeofences/{branchId}": {
+      "schema": { "$ref": "#/entities/SectionGeofence" },
+      "description": "Section geofence state editable only by Admin or active section CRs."
+    },
+    "/geofenceLogs/{logId}": {
+      "schema": { "$ref": "#/entities/GeofenceLog" },
+      "description": "Audit logs of geofence changes."
+    },
+    "/otpChallenges/{roll}": {
+      "schema": { "$ref": "#/entities/OtpChallenge" },
+      "description": "Backend/Cloud Functions only OTP hash store."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin allowlist records."
+    }
+  }
+}

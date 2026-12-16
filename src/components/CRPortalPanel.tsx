@@ -2,59 +2,85 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
+  Crosshair,
+  History,
   KeyRound,
   Lock,
   LogOut,
+  MapPin,
   Megaphone,
+  Navigation,
   Plus,
   RefreshCw,
+  Save,
   Send,
+  ShieldAlert,
   Trash2,
   Unlock,
   Users,
 } from 'lucide-react';
 import {
+  calibrateAllCRZones,
   changeCRPassword,
   createCRAnnouncement,
   createCRPoll,
   deleteCRAnnouncement,
+  deleteCRGeofenceZone,
   deleteCRPoll,
   fetchCRAnnouncements,
   fetchCRAttendance,
+  fetchCRGeofences,
   fetchCRPolls,
   loginCR,
   logoutCR,
   toggleCRPollClosed,
+  toggleCRSectionGeofence,
+  upsertCRGeofenceZone,
 } from '../services/crApi';
 import type {
   CRSessionProfile,
+  GeofenceActivityLog,
+  GeofenceZone,
   SectionAnnouncement,
   SectionAttendanceSummary,
+  SectionGeofenceConfig,
   SectionPollView,
 } from '../types/attendance';
-import { CR_POSITION_LABELS } from '../utils/crLogic';
+import { CR_POSITION_LABELS, INITIAL_CR_PASSWORD } from '../utils/crLogic';
 
 interface CRPortalPanelProps {
   defaultRoll?: string;
+  lockedRoll?: string;
   onNotify: (message: string, type?: 'success' | 'danger' | 'info') => void;
   onBack?: () => void;
   backLabel?: string;
   onSectionFeedUpdated?: () => void;
+  onGeofencesUpdated?: () => void;
 }
 
-type CRSubTab = 'attendance' | 'polls' | 'announcements';
+type CRSubTab = 'attendance' | 'polls' | 'announcements' | 'geofence';
+
+interface ZoneDraft {
+  name: string;
+  desc: string;
+  lat: string;
+  lng: string;
+  radius: number;
+}
 
 export function CRPortalPanel({
   defaultRoll = '',
+  lockedRoll,
   onNotify,
   onBack,
   backLabel = 'Back',
   onSectionFeedUpdated,
+  onGeofencesUpdated,
 }: CRPortalPanelProps) {
   const [crToken, setCrToken] = useState<string | null>(null);
   const [crProfile, setCrProfile] = useState<CRSessionProfile | null>(null);
 
-  const [rollInput, setRollInput] = useState(defaultRoll);
+  const [rollInput, setRollInput] = useState(lockedRoll || defaultRoll);
   const [passwordInput, setPasswordInput] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
 
@@ -78,25 +104,58 @@ export function CRPortalPanel({
   const [annMessage, setAnnMessage] = useState('');
   const [sendingAnn, setSendingAnn] = useState(false);
 
+  // Geofence management state
+  const [globalGeofenceEnabled, setGlobalGeofenceEnabled] = useState(true);
+  const [canManageGeofence, setCanManageGeofence] = useState(true);
+  const [geofenceConfig, setGeofenceConfig] = useState<SectionGeofenceConfig | null>(null);
+  const [geofenceLogs, setGeofenceLogs] = useState<GeofenceActivityLog[]>([]);
+  const [zoneDrafts, setZoneDrafts] = useState<Record<string, ZoneDraft>>({});
+  const [newZoneName, setNewZoneName] = useState('');
+  const [newZoneDesc, setNewZoneDesc] = useState('');
+  const [newZoneLat, setNewZoneLat] = useState('');
+  const [newZoneLng, setNewZoneLng] = useState('');
+  const [newZoneRadius, setNewZoneRadius] = useState(40);
+  const [geofenceBusy, setGeofenceBusy] = useState(false);
+
+  const syncZoneDrafts = useCallback((cfg: SectionGeofenceConfig) => {
+    const drafts: Record<string, ZoneDraft> = {};
+    for (const [id, zone] of Object.entries(cfg.zones || {})) {
+      drafts[id] = {
+        name: zone.name,
+        desc: zone.desc,
+        lat: zone.lat !== null ? String(zone.lat) : '',
+        lng: zone.lng !== null ? String(zone.lng) : '',
+        radius: zone.radius,
+      };
+    }
+    setZoneDrafts(drafts);
+  }, []);
+
   const loadCRWorkspace = useCallback(
     async (token: string, branch: string) => {
       setLoadingData(true);
       try {
-        const [attRes, pollRes, annRes] = await Promise.all([
+        const [attRes, pollRes, annRes, geoRes] = await Promise.all([
           fetchCRAttendance(token, branch),
           fetchCRPolls(token, branch),
           fetchCRAnnouncements(token, branch),
+          fetchCRGeofences(token, branch),
         ]);
         setAttendance(attRes);
         setPolls(pollRes.polls);
         setAnnouncements(annRes.announcements);
+        setGlobalGeofenceEnabled(geoRes.globalEnabled);
+        setCanManageGeofence(geoRes.canManageGeofence);
+        setGeofenceConfig(geoRes.config);
+        setGeofenceLogs(geoRes.logs);
+        syncZoneDrafts(geoRes.config);
       } catch (err) {
         onNotify(err instanceof Error ? err.message : 'Failed to load CR workspace.', 'danger');
       } finally {
         setLoadingData(false);
       }
     },
-    [onNotify]
+    [onNotify, syncZoneDrafts]
   );
 
   useEffect(() => {
@@ -105,13 +164,32 @@ export function CRPortalPanel({
     }
   }, [crToken, crProfile, loadCRWorkspace]);
 
+  const getCurrentDevicePosition = (): Promise<{ lat: number; lng: number }> =>
+    new Promise((resolve, reject) => {
+      if (!('geolocation' in navigator)) {
+        reject(new Error('Geolocation is not supported in this browser.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          }),
+        (err) => reject(new Error(err.message || 'Location permission denied.')),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+      );
+    });
+
   const handleCRLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginBusy(true);
     try {
-      const res = await loginCR(rollInput, passwordInput);
+      const effectiveRoll = lockedRoll || rollInput;
+      const res = await loginCR(effectiveRoll, passwordInput);
       setCrToken(res.token);
       setCrProfile(res.crProfile);
+      setCanManageGeofence(res.crProfile.canManageGeofence);
       setCurrentPassword(passwordInput);
       setPasswordInput('');
       if (res.mustChangePassword) {
@@ -158,6 +236,8 @@ export function CRPortalPanel({
     setAttendance(null);
     setPolls([]);
     setAnnouncements([]);
+    setGeofenceConfig(null);
+    setGeofenceLogs([]);
     if (tok) {
       await logoutCR(tok).catch(() => {});
     }
@@ -249,6 +329,159 @@ export function CRPortalPanel({
     }
   };
 
+  const refreshCRGeofences = async () => {
+    if (!crToken || !crProfile) return;
+    const geoRes = await fetchCRGeofences(crToken, crProfile.branch);
+    setGlobalGeofenceEnabled(geoRes.globalEnabled);
+    setCanManageGeofence(geoRes.canManageGeofence);
+    setGeofenceConfig(geoRes.config);
+    setGeofenceLogs(geoRes.logs);
+    syncZoneDrafts(geoRes.config);
+    onGeofencesUpdated?.();
+  };
+
+  const handleToggleSectionGeofence = async (nextEnabled: boolean) => {
+    if (!crToken || !crProfile) return;
+    setGeofenceBusy(true);
+    try {
+      await toggleCRSectionGeofence(crToken, crProfile.branch, nextEnabled);
+      await refreshCRGeofences();
+      onNotify(
+        `Section geofencing ${nextEnabled ? 'enabled' : 'disabled'} for ${crProfile.branch}.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update geofence status.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleSaveZone = async (zone: GeofenceZone) => {
+    if (!crToken || !crProfile) return;
+    const draft = zoneDrafts[zone.id];
+    if (!draft) return;
+    setGeofenceBusy(true);
+    try {
+      await upsertCRGeofenceZone(crToken, {
+        branch: crProfile.branch,
+        zoneId: zone.id,
+        name: draft.name,
+        desc: draft.desc,
+        lat: draft.lat.trim() === '' ? null : Number(draft.lat),
+        lng: draft.lng.trim() === '' ? null : Number(draft.lng),
+        radius: Number(draft.radius) || 40,
+      });
+      await refreshCRGeofences();
+      onNotify(`Saved geofence settings for ${draft.name}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save geofence zone.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleCaptureGPSForZone = async (zone: GeofenceZone) => {
+    if (!crToken || !crProfile) return;
+    setGeofenceBusy(true);
+    try {
+      const pos = await getCurrentDevicePosition();
+      const draft = zoneDrafts[zone.id];
+      await upsertCRGeofenceZone(crToken, {
+        branch: crProfile.branch,
+        zoneId: zone.id,
+        name: draft?.name || zone.name,
+        desc: draft?.desc || zone.desc,
+        lat: pos.lat,
+        lng: pos.lng,
+        radius: draft?.radius || zone.radius,
+      });
+      await refreshCRGeofences();
+      onNotify(`Captured GPS (${pos.lat}, ${pos.lng}) for ${zone.name}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to capture device GPS.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleCalibrateAllZones = async () => {
+    if (!crToken || !crProfile) return;
+    setGeofenceBusy(true);
+    try {
+      const pos = await getCurrentDevicePosition();
+      await calibrateAllCRZones(crToken, {
+        branch: crProfile.branch,
+        lat: pos.lat,
+        lng: pos.lng,
+      });
+      await refreshCRGeofences();
+      onNotify(`All zones in ${crProfile.branch} calibrated to your current GPS.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to calibrate all zones.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleDeleteZone = async (zone: GeofenceZone) => {
+    if (!crToken || !crProfile) return;
+    setGeofenceBusy(true);
+    try {
+      await deleteCRGeofenceZone(crToken, {
+        branch: crProfile.branch,
+        zoneId: zone.id,
+      });
+      await refreshCRGeofences();
+      onNotify(
+        zone.isCustom ? `Deleted zone ${zone.name}.` : `Cleared coordinates for ${zone.name}.`,
+        'info'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete/clear zone.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleCreateCustomZone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!crToken || !crProfile) return;
+    setGeofenceBusy(true);
+    try {
+      await upsertCRGeofenceZone(crToken, {
+        branch: crProfile.branch,
+        name: newZoneName,
+        desc: newZoneDesc || 'Custom section geofence',
+        lat: newZoneLat.trim() === '' ? null : Number(newZoneLat),
+        lng: newZoneLng.trim() === '' ? null : Number(newZoneLng),
+        radius: Number(newZoneRadius) || 40,
+      });
+      setNewZoneName('');
+      setNewZoneDesc('');
+      setNewZoneLat('');
+      setNewZoneLng('');
+      setNewZoneRadius(40);
+      await refreshCRGeofences();
+      onNotify('New geofence zone created for your section.', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to create geofence zone.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleFillNewZoneGPS = async () => {
+    try {
+      const pos = await getCurrentDevicePosition();
+      setNewZoneLat(String(pos.lat));
+      setNewZoneLng(String(pos.lng));
+      onNotify('Filled coordinates from current device GPS.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to read device GPS.', 'danger');
+    }
+  };
+
   if (!crToken || !crProfile) {
     return (
       <section aria-label="CR Portal login" className="ios-card p-6 sm:p-8 max-w-md mx-auto space-y-5">
@@ -262,9 +495,12 @@ export function CRPortalPanel({
             <span className="font-light text-[var(--muted)]">Sign In</span>
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Main CR, Co-CR, and Girl CR sign in independently using their assigned student roll
-            number. First-time initial password:{' '}
-            <span className="font-mono-tabular font-semibold text-[var(--text)]">CHE68ME03</span>.
+            Main CR, Co-CR, and Girl CR sign in using their assigned student roll number and CR
+            credentials. First-time initial password:{' '}
+            <span className="font-mono-tabular font-semibold text-[var(--text)]">
+              {INITIAL_CR_PASSWORD}
+            </span>
+            .
           </p>
         </div>
 
@@ -280,10 +516,13 @@ export function CRPortalPanel({
               id="cr-login-roll"
               type="text"
               required
-              value={rollInput}
+              readOnly={Boolean(lockedRoll)}
+              value={lockedRoll || rollInput}
               onChange={(e) => setRollInput(e.target.value)}
               placeholder="e.g. 2026051101"
-              className="ios-input w-full px-4 py-2.5 text-sm font-mono-tabular"
+              className={`ios-input w-full px-4 py-2.5 text-sm font-mono-tabular ${
+                lockedRoll ? 'opacity-80 cursor-not-allowed' : ''
+              }`}
             />
           </div>
 
@@ -300,7 +539,7 @@ export function CRPortalPanel({
               required
               value={passwordInput}
               onChange={(e) => setPasswordInput(e.target.value)}
-              placeholder="Initial: CHE68ME03"
+              placeholder={`Initial: ${INITIAL_CR_PASSWORD}`}
               className="ios-input w-full px-4 py-2.5 text-sm"
             />
           </div>
@@ -340,13 +579,14 @@ export function CRPortalPanel({
             <span>Password Update Required</span>
           </div>
           <h2 className="font-ios-display text-2xl text-[var(--text)]">
-            <span className="font-bold">Change Initial</span>{' '}
+            <span className="font-bold">Create Personal</span>{' '}
             <span className="font-light text-[var(--muted)]">Password</span>
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Signed in as <strong className="text-[var(--text)]">{crProfile.fullName}</strong> (
             {CR_POSITION_LABELS[crProfile.position]} · {crProfile.branch}). Replace initial password{' '}
-            <span className="font-mono-tabular">CHE68ME03</span> before accessing section tools.
+            <span className="font-mono-tabular">{INITIAL_CR_PASSWORD}</span> before accessing section
+            and geofence tools.
           </p>
         </div>
 
@@ -356,7 +596,7 @@ export function CRPortalPanel({
               htmlFor="cr-chg-current"
               className="block text-xs font-medium text-[var(--sub)] mb-1.5"
             >
-              Current Password
+              Current Temporary Password
             </label>
             <input
               id="cr-chg-current"
@@ -382,7 +622,7 @@ export function CRPortalPanel({
               minLength={6}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Min 6 characters (different from CHE68ME03)"
+              placeholder={`Min 6 characters (different from ${INITIAL_CR_PASSWORD})`}
               className="ios-input w-full px-4 py-2.5 text-sm"
             />
           </div>
@@ -410,7 +650,7 @@ export function CRPortalPanel({
             disabled={changingPass}
             className="ios-btn ios-btn-accent w-full py-2.5 px-4 text-xs font-semibold"
           >
-            {changingPass ? 'Updating Password...' : 'Save Password & Enter Portal'}
+            {changingPass ? 'Updating Password...' : 'Save Private Password & Enter Portal'}
           </button>
         </form>
 
@@ -432,6 +672,8 @@ export function CRPortalPanel({
     return s.roll.toLowerCase().includes(q) || s.fullName.toLowerCase().includes(q);
   });
 
+  const sectionZonesList = Object.values(geofenceConfig?.zones || {});
+
   return (
     <div className="space-y-6">
       <section aria-label="CR section dashboard header" className="ios-hero-card p-6 sm:p-7 space-y-5">
@@ -445,7 +687,7 @@ export function CRPortalPanel({
               <span className="font-light text-[var(--on-hero-muted)]">{crProfile.branch}</span>
             </h2>
             <p className="text-xs text-[var(--on-hero-muted)]">
-              Full CR Permissions: Section Attendance · Polls &amp; Results · Section Announcements
+              Full CR Permissions: Section Attendance · Polls · Announcements · Section Geofence
             </p>
           </div>
 
@@ -487,9 +729,13 @@ export function CRPortalPanel({
             </div>
           </div>
           <div className="ios-glass-tile p-4 space-y-1">
-            <div className="text-[11px] text-[var(--on-hero-muted)]">Active Polls</div>
+            <div className="text-[11px] text-[var(--on-hero-muted)]">Geofencing Status</div>
             <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
-              {polls.filter((p) => !p.closed).length}
+              {!globalGeofenceEnabled
+                ? 'Paused (Global)'
+                : geofenceConfig?.enabled
+                  ? 'Active'
+                  : 'Disabled'}
             </div>
           </div>
           <div className="ios-glass-tile p-4 space-y-1">
@@ -540,6 +786,19 @@ export function CRPortalPanel({
         >
           <Megaphone className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Announcements ({announcements.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'geofence'}
+          onClick={() => setSubTab('geofence')}
+          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
+            subTab === 'geofence' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Geofence ({sectionZonesList.length})</span>
         </button>
       </div>
 
@@ -903,6 +1162,378 @@ export function CRPortalPanel({
               </div>
             )}
           </section>
+        </div>
+      )}
+
+      {subTab === 'geofence' && (
+        <div className="space-y-5">
+          {!canManageGeofence && (
+            <div
+              role="alert"
+              className="ios-card p-4 flex items-center gap-3 text-xs border border-[var(--danger)]/30 bg-[var(--danger-bg)] text-[var(--danger)]"
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Your geofence management permission has been revoked by Admin. You can still view
+                current settings and change history below.
+              </span>
+            </div>
+          )}
+
+          {!globalGeofenceEnabled && (
+            <div
+              role="status"
+              className="ios-card p-4 flex items-center gap-3 text-xs border border-[var(--warn)]/30 bg-[var(--warn-bg)] text-[var(--warn)]"
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Geofencing is currently disabled globally by Admin. Section changes are saved but
+                student verification remains paused until Admin re-enables global geofencing.
+              </span>
+            </div>
+          )}
+
+          {/* Section Geofence Controls Header */}
+          <section aria-label="Section geofence controls" className="ios-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  {crProfile.branch} Geofence Controls
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  All CRs ({CR_POSITION_LABELS.MAIN_CR}, {CR_POSITION_LABELS.CO_CR},{' '}
+                  {CR_POSITION_LABELS.GIRL_CR}) share equal geofence permissions for this section.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!canManageGeofence || geofenceBusy}
+                  onClick={() => handleToggleSectionGeofence(!geofenceConfig?.enabled)}
+                  className={`ios-btn px-3.5 py-2 text-xs font-semibold ${
+                    geofenceConfig?.enabled
+                      ? 'bg-[var(--safe-bg)] text-[var(--safe)]'
+                      : 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                  } ${!canManageGeofence ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  {geofenceConfig?.enabled ? 'Geofencing: Enabled' : 'Geofencing: Disabled'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canManageGeofence || geofenceBusy}
+                  onClick={handleCalibrateAllZones}
+                  className={`ios-btn ios-btn-accent px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                    !canManageGeofence ? 'opacity-50 cursor-not-allowed' : ''
+                  }`}
+                >
+                  <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Set All Zones to Current GPS</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Existing Zones */}
+            <section
+              aria-label="Section geofence zones"
+              className="lg:col-span-7 grid grid-cols-1 gap-4"
+            >
+              {sectionZonesList.map((zone) => {
+                const draft = zoneDrafts[zone.id] || {
+                  name: zone.name,
+                  desc: zone.desc,
+                  lat: zone.lat !== null ? String(zone.lat) : '',
+                  lng: zone.lng !== null ? String(zone.lng) : '',
+                  radius: zone.radius,
+                };
+                return (
+                  <article key={zone.id} className="ios-card p-5 space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-bold text-[var(--text)]">{zone.name}</h4>
+                        <p className="text-xs text-[var(--muted)]">{zone.desc}</p>
+                      </div>
+                      <span
+                        className={`text-xs font-semibold ${
+                          zone.lat !== null && zone.lng !== null
+                            ? 'text-[var(--safe)]'
+                            : 'text-[var(--warn)]'
+                        }`}
+                      >
+                        {zone.lat !== null && zone.lng !== null ? 'Calibrated' : 'Not Calibrated'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor={`cr-zone-lat-${zone.id}`}
+                          className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                        >
+                          Latitude
+                        </label>
+                        <input
+                          id={`cr-zone-lat-${zone.id}`}
+                          type="number"
+                          step="any"
+                          disabled={!canManageGeofence}
+                          value={draft.lat}
+                          onChange={(e) =>
+                            setZoneDrafts((prev) => ({
+                              ...prev,
+                              [zone.id]: { ...draft, lat: e.target.value },
+                            }))
+                          }
+                          placeholder="e.g. 26.73142"
+                          className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`cr-zone-lng-${zone.id}`}
+                          className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                        >
+                          Longitude
+                        </label>
+                        <input
+                          id={`cr-zone-lng-${zone.id}`}
+                          type="number"
+                          step="any"
+                          disabled={!canManageGeofence}
+                          value={draft.lng}
+                          onChange={(e) =>
+                            setZoneDrafts((prev) => ({
+                              ...prev,
+                              [zone.id]: { ...draft, lng: e.target.value },
+                            }))
+                          }
+                          placeholder="e.g. 83.43318"
+                          className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <label
+                          htmlFor={`cr-zone-rad-${zone.id}`}
+                          className="text-[var(--sub)] font-medium"
+                        >
+                          Permitted Radius
+                        </label>
+                        <span className="font-semibold font-mono-tabular text-[var(--accent-ink)]">
+                          {draft.radius} meters
+                        </span>
+                      </div>
+                      <input
+                        id={`cr-zone-rad-${zone.id}`}
+                        type="range"
+                        min={15}
+                        max={250}
+                        step={5}
+                        disabled={!canManageGeofence}
+                        value={draft.radius}
+                        onChange={(e) =>
+                          setZoneDrafts((prev) => ({
+                            ...prev,
+                            [zone.id]: { ...draft, radius: Number(e.target.value) },
+                          }))
+                        }
+                        className="w-full accent-[var(--accent)] cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={!canManageGeofence || geofenceBusy}
+                        onClick={() => handleCaptureGPSForZone(zone)}
+                        className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5"
+                      >
+                        <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Use Current GPS</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!canManageGeofence || geofenceBusy}
+                        onClick={() => handleSaveZone(zone)}
+                        className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Save Zone</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!canManageGeofence || geofenceBusy}
+                        onClick={() => handleDeleteZone(zone)}
+                        className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-2 text-xs font-medium inline-flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{zone.isCustom ? 'Delete' : 'Clear'}</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+
+            {/* Right column: Add Zone + History */}
+            <div className="lg:col-span-5 space-y-5">
+              <section aria-label="Create custom geofence zone" className="ios-card p-6 space-y-4">
+                <div>
+                  <h4 className="font-ios-display text-base font-bold text-[var(--text)]">
+                    Add Section Geofence Zone
+                  </h4>
+                  <p className="text-xs text-[var(--muted)]">
+                    Create an additional classroom or lab geofence for {crProfile.branch}.
+                  </p>
+                </div>
+
+                <form onSubmit={handleCreateCustomZone} className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="cr-new-zone-name"
+                      className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                    >
+                      Zone Name
+                    </label>
+                    <input
+                      id="cr-new-zone-name"
+                      type="text"
+                      required
+                      disabled={!canManageGeofence}
+                      value={newZoneName}
+                      onChange={(e) => setNewZoneName(e.target.value)}
+                      placeholder="e.g. Seminar Hall 2"
+                      className="ios-input w-full px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cr-new-zone-desc"
+                      className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                    >
+                      Description
+                    </label>
+                    <input
+                      id="cr-new-zone-desc"
+                      type="text"
+                      disabled={!canManageGeofence}
+                      value={newZoneDesc}
+                      onChange={(e) => setNewZoneDesc(e.target.value)}
+                      placeholder="Optional description"
+                      className="ios-input w-full px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <input
+                      type="number"
+                      step="any"
+                      disabled={!canManageGeofence}
+                      aria-label="New zone latitude"
+                      value={newZoneLat}
+                      onChange={(e) => setNewZoneLat(e.target.value)}
+                      placeholder="Latitude"
+                      className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      disabled={!canManageGeofence}
+                      aria-label="New zone longitude"
+                      value={newZoneLng}
+                      onChange={(e) => setNewZoneLng(e.target.value)}
+                      placeholder="Longitude"
+                      className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-[var(--sub)]">Radius</span>
+                      <span className="font-mono-tabular font-semibold text-[var(--accent-ink)]">
+                        {newZoneRadius}m
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={250}
+                      step={5}
+                      disabled={!canManageGeofence}
+                      value={newZoneRadius}
+                      onChange={(e) => setNewZoneRadius(Number(e.target.value))}
+                      className="w-full accent-[var(--accent)] cursor-pointer"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!canManageGeofence || geofenceBusy}
+                      onClick={handleFillNewZoneGPS}
+                      className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Use GPS</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={!canManageGeofence || geofenceBusy}
+                      className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Create Zone</span>
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              {/* Section Geofence Change History */}
+              <section aria-label="Section geofence change history" className="ios-card p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                    <h4 className="font-ios-display text-base font-bold text-[var(--text)]">
+                      Geofence Change History
+                    </h4>
+                  </div>
+                  <span className="text-xs text-[var(--muted)]">{geofenceLogs.length} events</span>
+                </div>
+
+                {geofenceLogs.length === 0 ? (
+                  <p className="text-xs text-[var(--muted)] py-4 text-center">
+                    No geofence changes recorded for {crProfile.branch} yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                    {geofenceLogs.map((log) => (
+                      <div key={log.id} className="ios-well p-3 space-y-1 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--text)]">
+                            {log.userName} ({log.role === 'admin' ? 'Admin' : CR_POSITION_LABELS[log.role]})
+                          </span>
+                          <span className="font-mono-tabular text-[11px] text-[var(--muted)]">
+                            {new Date(log.timestamp).toLocaleString()}
+                          </span>
+                        </div>
+                        <p className="text-[var(--sub)]">{log.details}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
         </div>
       )}
     </div>

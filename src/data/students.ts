@@ -5633,12 +5633,43 @@ function inferStudentGender(roll: string, fullName: string): StudentGender {
   return 'male';
 }
 
+export function getStudentCollegeEmail(roll: string): string {
+  return `${roll.trim().toLowerCase()}@mmmut.ac.in`;
+}
+
+export function extractSectionFromBranch(branch: string): string {
+  const parts = String(branch || '').split('•');
+  return parts.length > 1 ? parts[1].trim() : branch.trim();
+}
+
 export const STUDENT_DATABASE: Record<string, StudentRecord> = Object.fromEntries(
   Object.entries(STUDENT_DATABASE_RAW).map(([roll, [fullName, branch, batch]]) => [
     roll,
-    { fullName, branch, batch, gender: inferStudentGender(roll, fullName) },
+    {
+      fullName,
+      branch,
+      section: extractSectionFromBranch(branch),
+      batch,
+      gender: inferStudentGender(roll, fullName),
+      email: getStudentCollegeEmail(roll),
+    },
   ])
 );
+
+export function getVerifiedStudentDirectoryEntry(roll: string) {
+  const normalizedRoll = roll.trim().toLowerCase();
+  const record = STUDENT_DATABASE[normalizedRoll];
+  if (!record) return null;
+  return {
+    roll: normalizedRoll,
+    fullName: record.fullName,
+    branch: record.branch,
+    section: record.section || extractSectionFromBranch(record.branch),
+    batch: record.batch,
+    gender: record.gender,
+    email: getStudentCollegeEmail(normalizedRoll),
+  };
+}
 
 export const ENG_QUOTES: [string, string][] = [
       ['Engineering is the art of directing the great sources of power in nature for the use and convenience of man.', 'Thomas Tredgold'],

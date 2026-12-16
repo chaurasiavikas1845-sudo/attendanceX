@@ -1,10 +1,8 @@
-import { DEFAULT_ZONES } from '../data/schedules';
-import type { AccountEntry, GeofenceZone, UserAppState } from '../types/attendance';
-import { buildBranchZones, getFreshUserState } from './attendanceLogic';
+import type { AccountEntry, UserAppState } from '../types/attendance';
+import { getFreshUserState } from './attendanceLogic';
 
 export const ACCOUNTS_REGISTRY_KEY = 'mmmut_geoattend_accounts_v1';
 export const ACTIVE_SESSION_KEY = 'mmmut_geoattend_active_user_v1';
-export const SHARED_ZONES_KEY = 'mmmut_geoattend_shared_zones_v1';
 export const THEME_STORAGE_KEY = 'attendance_theme';
 
 export function getAccountsRegistry(): Record<string, AccountEntry> {
@@ -54,18 +52,4 @@ export function saveUserAppState(username: string, state: UserAppState): void {
   } catch (e) {
     console.error('Failed to save user state:', e);
   }
-}
-
-export function getSharedZones(branch?: string): Record<string, GeofenceZone> {
-  try {
-    const raw = localStorage.getItem(SHARED_ZONES_KEY);
-    const stored = raw ? (JSON.parse(raw) as Record<string, GeofenceZone>) : {};
-    return buildBranchZones(stored, branch);
-  } catch {
-    return buildBranchZones(DEFAULT_ZONES, branch);
-  }
-}
-
-export function saveSharedZones(zones: Record<string, GeofenceZone>): void {
-  localStorage.setItem(SHARED_ZONES_KEY, JSON.stringify(zones));
 }

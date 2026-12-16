@@ -1,28 +1,55 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   CheckCircle2,
+  Crosshair,
+  History,
   KeyRound,
+  Lock,
   LogOut,
+  MapPin,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Save,
   Search,
+  ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Trash2,
+  Unlock,
   UserCheck,
   UserX,
+  Users,
 } from 'lucide-react';
 import {
+  acknowledgeAdminGeofenceLogs,
   assignCRSlot,
+  deleteAdminGeofenceZone,
   fetchAdminBranches,
+  fetchAdminGeofences,
   getAdminStatus,
   loginAdmin,
   logoutAdmin,
   lookupStudentForAdmin,
   removeCRSlot,
+  resetCRPassword,
   setupAdminPasscode,
+  toggleAdminSectionGeofence,
+  toggleGlobalGeofence,
+  updateCRGeofencePermission,
   updateCRSlotStatus,
+  upsertAdminGeofenceZone,
 } from '../services/crApi';
-import type { CRPosition, SectionCRRoster, StudentGender } from '../types/attendance';
-import { CR_POSITIONS, CR_POSITION_LABELS } from '../utils/crLogic';
+import type {
+  CRPosition,
+  GeofenceActivityLog,
+  SectionCRRoster,
+  SectionGeofenceConfig,
+  StudentGender,
+} from '../types/attendance';
+import { CR_POSITIONS, CR_POSITION_LABELS, INITIAL_CR_PASSWORD } from '../utils/crLogic';
 
 interface AdminCRPanelProps {
   defaultBranch?: string;
@@ -30,6 +57,7 @@ interface AdminCRPanelProps {
   onBack?: () => void;
   backLabel?: string;
   onRosterUpdated?: () => void;
+  onGeofencesUpdated?: () => void;
 }
 
 interface VerifiedPreview {
@@ -41,12 +69,23 @@ interface VerifiedPreview {
   matchesBranch: boolean;
 }
 
+interface AdminZoneDraft {
+  name: string;
+  desc: string;
+  lat: string;
+  lng: string;
+  radius: number;
+}
+
+type AdminSubTab = 'assignments' | 'geofences';
+
 export function AdminCRPanel({
   defaultBranch,
   onNotify,
   onBack,
   backLabel = 'Back',
   onRosterUpdated,
+  onGeofencesUpdated,
 }: AdminCRPanelProps) {
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -55,6 +94,7 @@ export function AdminCRPanel({
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
+  const [subTab, setSubTab] = useState<AdminSubTab>('assignments');
   const [branches, setBranches] = useState<string[]>([]);
   const [rosters, setRosters] = useState<SectionCRRoster[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<string>(defaultBranch || '');
@@ -71,6 +111,20 @@ export function AdminCRPanel({
     GIRL_CR: null,
   });
   const [busySlot, setBusySlot] = useState<CRPosition | null>(null);
+
+  // Admin geofence management state
+  const [globalEnabled, setGlobalEnabled] = useState(true);
+  const [sectionGeofences, setSectionGeofences] = useState<Record<string, SectionGeofenceConfig>>({});
+  const [geofenceLogs, setGeofenceLogs] = useState<GeofenceActivityLog[]>([]);
+  const [unreadCrNotifications, setUnreadCrNotifications] = useState(0);
+  const [zoneDrafts, setZoneDrafts] = useState<Record<string, AdminZoneDraft>>({});
+  const [newZoneName, setNewZoneName] = useState('');
+  const [newZoneDesc, setNewZoneDesc] = useState('');
+  const [newZoneLat, setNewZoneLat] = useState('');
+  const [newZoneLng, setNewZoneLng] = useState('');
+  const [newZoneRadius, setNewZoneRadius] = useState(40);
+  const [logFilter, setLogFilter] = useState<'all' | 'branch' | 'cr'>('all');
+  const [geofenceBusy, setGeofenceBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -92,32 +146,92 @@ export function AdminCRPanel({
     };
   }, [onNotify]);
 
-  const loadRosters = useCallback(
+  const syncDraftsForBranch = useCallback(
+    (sectionsMap: Record<string, SectionGeofenceConfig>, branchName: string) => {
+      const cfg = sectionsMap[branchName];
+      const nextDrafts: Record<string, AdminZoneDraft> = {};
+      if (cfg) {
+        for (const [id, zone] of Object.entries(cfg.zones || {})) {
+          nextDrafts[id] = {
+            name: zone.name,
+            desc: zone.desc,
+            lat: zone.lat !== null ? String(zone.lat) : '',
+            lng: zone.lng !== null ? String(zone.lng) : '',
+            radius: zone.radius,
+          };
+        }
+      }
+      setZoneDrafts(nextDrafts);
+    },
+    []
+  );
+
+  const loadAdminWorkspace = useCallback(
     async (token: string) => {
       setLoadingBranches(true);
       try {
-        const res = await fetchAdminBranches(token);
-        setBranches(res.branches);
-        setRosters(res.rosters);
+        const [branchRes, geoRes] = await Promise.all([
+          fetchAdminBranches(token),
+          fetchAdminGeofences(token),
+        ]);
+        setBranches(branchRes.branches);
+        setRosters(branchRes.rosters);
+        setGlobalEnabled(geoRes.globalEnabled);
+        setSectionGeofences(geoRes.sections);
+        setGeofenceLogs(geoRes.logs);
+        setUnreadCrNotifications(geoRes.unreadCrNotifications);
+
         setSelectedBranch((prev) => {
-          if (prev && res.branches.includes(prev)) return prev;
-          if (defaultBranch && res.branches.includes(defaultBranch)) return defaultBranch;
-          return res.branches[0] || '';
+          const resolved =
+            prev && branchRes.branches.includes(prev)
+              ? prev
+              : defaultBranch && branchRes.branches.includes(defaultBranch)
+                ? defaultBranch
+                : branchRes.branches[0] || '';
+          syncDraftsForBranch(geoRes.sections, resolved);
+          return resolved;
         });
+
+        if (geoRes.unreadCrNotifications > 0) {
+          onNotify(
+            `${geoRes.unreadCrNotifications} CR geofence update(s) awaiting Admin review.`,
+            'info'
+          );
+        }
       } catch (err) {
-        onNotify(err instanceof Error ? err.message : 'Failed to load branch CR rosters.', 'danger');
+        onNotify(
+          err instanceof Error ? err.message : 'Failed to load Admin workspace.',
+          'danger'
+        );
       } finally {
         setLoadingBranches(false);
       }
     },
-    [defaultBranch, onNotify]
+    [defaultBranch, onNotify, syncDraftsForBranch]
   );
 
   useEffect(() => {
     if (adminToken) {
-      loadRosters(adminToken);
+      loadAdminWorkspace(adminToken);
     }
-  }, [adminToken, loadRosters]);
+  }, [adminToken, loadAdminWorkspace]);
+
+  const getCurrentDevicePosition = (): Promise<{ lat: number; lng: number }> =>
+    new Promise((resolve, reject) => {
+      if (!('geolocation' in navigator)) {
+        reject(new Error('Geolocation is not supported in this browser.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          resolve({
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+          }),
+        (err) => reject(new Error(err.message || 'Location permission denied.')),
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+      );
+    });
 
   const handleSetupAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,7 +257,7 @@ export function AdminCRPanel({
       const res = await loginAdmin(adminPassword);
       setAdminToken(res.token);
       setAdminPassword('');
-      onNotify('Signed in to Admin CR Management panel.', 'success');
+      onNotify('Signed in to Admin Management panel.', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Admin sign-in failed.', 'danger');
     } finally {
@@ -155,6 +269,9 @@ export function AdminCRPanel({
     const tok = adminToken;
     setAdminToken(null);
     setRosters([]);
+    setSectionGeofences({});
+    setGeofenceLogs([]);
+    setUnreadCrNotifications(0);
     if (tok) {
       await logoutAdmin(tok).catch(() => {});
     }
@@ -165,6 +282,7 @@ export function AdminCRPanel({
     setSelectedBranch(nextBranch);
     setRollInputs({ MAIN_CR: '', CO_CR: '', GIRL_CR: '' });
     setPreviews({ MAIN_CR: null, CO_CR: null, GIRL_CR: null });
+    syncDraftsForBranch(sectionGeofences, nextBranch);
   };
 
   const handleVerifyStudent = async (position: CRPosition) => {
@@ -221,7 +339,7 @@ export function AdminCRPanel({
       setPreviews((prev) => ({ ...prev, [position]: null }));
       onRosterUpdated?.();
       onNotify(
-        `${CR_POSITION_LABELS[position]} assigned for ${selectedBranch} (initial password: CHE68ME03).`,
+        `${CR_POSITION_LABELS[position]} assigned for ${selectedBranch} (initial password: ${INITIAL_CR_PASSWORD}).`,
         'success'
       );
     } catch (err) {
@@ -255,6 +373,58 @@ export function AdminCRPanel({
     }
   };
 
+  const handleToggleGeofencePermission = async (
+    position: CRPosition,
+    nextCanManage: boolean
+  ) => {
+    if (!adminToken || !selectedBranch) return;
+    setBusySlot(position);
+    try {
+      const res = await updateCRGeofencePermission(adminToken, {
+        branch: selectedBranch,
+        position,
+        canManageGeofence: nextCanManage,
+      });
+      setRosters((prev) =>
+        prev.map((r) => (r.branch === res.branch ? { branch: res.branch, slots: res.slots } : r))
+      );
+      onRosterUpdated?.();
+      onNotify(
+        `Geofence permission ${nextCanManage ? 'restored' : 'revoked'} for ${CR_POSITION_LABELS[position]}.`,
+        nextCanManage ? 'success' : 'info'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Failed to update CR geofence permission.',
+        'danger'
+      );
+    } finally {
+      setBusySlot(null);
+    }
+  };
+
+  const handleResetCRPassword = async (position: CRPosition) => {
+    if (!adminToken || !selectedBranch) return;
+    setBusySlot(position);
+    try {
+      const res = await resetCRPassword(adminToken, {
+        branch: selectedBranch,
+        position,
+      });
+      setRosters((prev) =>
+        prev.map((r) => (r.branch === res.branch ? { branch: res.branch, slots: res.slots } : r))
+      );
+      onNotify(
+        `${CR_POSITION_LABELS[position]} password reset to ${INITIAL_CR_PASSWORD}. CR must set a new personal password on next login.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to reset CR password.', 'danger');
+    } finally {
+      setBusySlot(null);
+    }
+  };
+
   const handleRemoveCR = async (position: CRPosition) => {
     if (!adminToken || !selectedBranch) return;
     setBusySlot(position);
@@ -275,13 +445,198 @@ export function AdminCRPanel({
     }
   };
 
+  // ==================== ADMIN GEOFENCE HANDLERS ====================
+
+  const refreshGeofencesAndLogs = async (token: string) => {
+    const geoRes = await fetchAdminGeofences(token);
+    setGlobalEnabled(geoRes.globalEnabled);
+    setSectionGeofences(geoRes.sections);
+    setGeofenceLogs(geoRes.logs);
+    setUnreadCrNotifications(geoRes.unreadCrNotifications);
+    if (selectedBranch) {
+      syncDraftsForBranch(geoRes.sections, selectedBranch);
+    }
+    onGeofencesUpdated?.();
+  };
+
+  const handleToggleGlobal = async () => {
+    if (!adminToken) return;
+    setGeofenceBusy(true);
+    try {
+      const res = await toggleGlobalGeofence(adminToken, !globalEnabled);
+      setGlobalEnabled(res.globalEnabled);
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify(
+        `Global geofencing ${res.globalEnabled ? 'enabled' : 'disabled'} across all branches.`,
+        'info'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Failed to update global geofencing.',
+        'danger'
+      );
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleToggleSectionGeofence = async (enabled: boolean) => {
+    if (!adminToken || !selectedBranch) return;
+    setGeofenceBusy(true);
+    try {
+      await toggleAdminSectionGeofence(adminToken, selectedBranch, enabled);
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify(
+        `Geofencing ${enabled ? 'enabled' : 'disabled'} for ${selectedBranch}.`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Failed to toggle section geofencing.',
+        'danger'
+      );
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleSaveZoneOverride = async (zoneId: string) => {
+    if (!adminToken || !selectedBranch) return;
+    const draft = zoneDrafts[zoneId];
+    if (!draft) return;
+
+    const lat = draft.lat.trim() === '' ? null : Number(draft.lat);
+    const lng = draft.lng.trim() === '' ? null : Number(draft.lng);
+    if (
+      (lat !== null && !Number.isFinite(lat)) ||
+      (lng !== null && !Number.isFinite(lng))
+    ) {
+      onNotify('Enter valid numeric latitude and longitude coordinates.', 'danger');
+      return;
+    }
+
+    setGeofenceBusy(true);
+    try {
+      await upsertAdminGeofenceZone(adminToken, {
+        branch: selectedBranch,
+        zoneId,
+        name: draft.name,
+        desc: draft.desc,
+        lat,
+        lng,
+        radius: Number(draft.radius) || 40,
+      });
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify(`Admin saved geofence override for ${draft.name}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to save geofence zone.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleCaptureZoneGPSForAdmin = async (zoneId: string) => {
+    if (!adminToken || !selectedBranch) return;
+    const draft = zoneDrafts[zoneId];
+    if (!draft) return;
+
+    setGeofenceBusy(true);
+    try {
+      const pos = await getCurrentDevicePosition();
+      await upsertAdminGeofenceZone(adminToken, {
+        branch: selectedBranch,
+        zoneId,
+        name: draft.name,
+        desc: draft.desc,
+        lat: pos.lat,
+        lng: pos.lng,
+        radius: Number(draft.radius) || 40,
+      });
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify(`Captured GPS for ${draft.name} (${pos.lat}, ${pos.lng}).`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'GPS capture failed.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleCreateCustomZone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || !selectedBranch) return;
+    const lat = newZoneLat.trim() === '' ? null : Number(newZoneLat);
+    const lng = newZoneLng.trim() === '' ? null : Number(newZoneLng);
+    if (
+      (lat !== null && !Number.isFinite(lat)) ||
+      (lng !== null && !Number.isFinite(lng))
+    ) {
+      onNotify('Enter valid numeric latitude and longitude coordinates.', 'danger');
+      return;
+    }
+
+    setGeofenceBusy(true);
+    try {
+      await upsertAdminGeofenceZone(adminToken, {
+        branch: selectedBranch,
+        name: newZoneName,
+        desc: newZoneDesc,
+        lat,
+        lng,
+        radius: Number(newZoneRadius) || 40,
+      });
+      setNewZoneName('');
+      setNewZoneDesc('');
+      setNewZoneLat('');
+      setNewZoneLng('');
+      setNewZoneRadius(40);
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify(`Created geofence zone in ${selectedBranch}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to create geofence zone.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleDeleteZone = async (zoneId: string, zoneName: string) => {
+    if (!adminToken || !selectedBranch) return;
+    setGeofenceBusy(true);
+    try {
+      await deleteAdminGeofenceZone(adminToken, { branch: selectedBranch, zoneId });
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify(`Deleted geofence zone "${zoneName}" from ${selectedBranch}.`, 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete geofence zone.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
+  const handleAcknowledgeLogs = async () => {
+    if (!adminToken) return;
+    setGeofenceBusy(true);
+    try {
+      const res = await acknowledgeAdminGeofenceLogs(adminToken);
+      setUnreadCrNotifications(res.unreadCrNotifications);
+      await refreshGeofencesAndLogs(adminToken);
+      onNotify('Marked CR geofence notifications as reviewed.', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to acknowledge logs.', 'danger');
+    } finally {
+      setGeofenceBusy(false);
+    }
+  };
+
   if (!adminToken) {
     return (
-      <section aria-label="Admin CR Management authentication" className="ios-card p-6 sm:p-8 max-w-md mx-auto space-y-5">
+      <section
+        aria-label="Admin authentication"
+        className="ios-card p-6 sm:p-8 max-w-md mx-auto space-y-5"
+      >
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--accent-ink)]">
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            <span>Admin CR Management</span>
+            <span>Admin Control Portal</span>
           </div>
           <h2 className="font-ios-display text-2xl text-[var(--text)]">
             <span className="font-bold">
@@ -293,8 +648,8 @@ export function AdminCRPanel({
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             {adminMode === 'unclaimed'
-              ? 'First-run setup: create an Admin passcode to manage Main CR, Co-CR, and Girl CR assignments.'
-              : 'Only Admin can assign, replace, deactivate, or remove CR positions.'}
+              ? 'First-run setup: create a private Admin passcode to manage CR positions and global geofences.'
+              : 'Admin authentication is completely isolated from CR and student accounts.'}
           </p>
         </div>
 
@@ -364,7 +719,7 @@ export function AdminCRPanel({
                 required
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
-                placeholder="Enter Admin passcode"
+                placeholder="Enter private Admin passcode"
                 className="ios-input w-full px-4 py-2.5 text-sm"
               />
             </div>
@@ -401,23 +756,40 @@ export function AdminCRPanel({
   const activeCount = currentRoster
     ? CR_POSITIONS.filter((pos) => Boolean(currentRoster.slots[pos]?.active)).length
     : 0;
+  const currentSectionGeofence = selectedBranch ? sectionGeofences[selectedBranch] : undefined;
+  const sectionZonesList = Object.values(currentSectionGeofence?.zones || {});
+
+  const filteredLogs = geofenceLogs.filter((entry) => {
+    if (logFilter === 'branch' && selectedBranch) {
+      return entry.branch === selectedBranch || entry.branch === 'ALL_SECTIONS';
+    }
+    if (logFilter === 'cr') {
+      return entry.role !== 'admin';
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-6">
-      <section aria-label="Admin CR Management controls" className="ios-hero-card p-6 sm:p-7 space-y-5">
+      <section
+        aria-label="Admin Management controls"
+        className="ios-hero-card p-6 sm:p-7 space-y-5"
+      >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--on-hero-muted)]">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-              <span>Admin CR Management</span>
+              <span>Admin Management &amp; Security</span>
             </div>
             <h2 className="font-ios-display text-2xl sm:text-3xl text-[var(--on-hero)]">
-              <span className="font-bold">Section CR</span>{' '}
-              <span className="font-light text-[var(--on-hero-muted)]">Assignments</span>
+              <span className="font-bold">CRs &amp; Global</span>{' '}
+              <span className="font-light text-[var(--on-hero-muted)]">Geofence</span>
             </h2>
             <p className="text-xs text-[var(--on-hero-muted)]">
-              Assign Main CR, Co-CR, and Girl CR per branch &amp; section. Initial CR password:{' '}
-              <span className="font-mono-tabular font-semibold text-[var(--on-hero)]">CHE68ME03</span>
+              Assign Main CR, Co-CR, and Girl CR per section. Initial temporary CR password:{' '}
+              <span className="font-mono-tabular font-semibold text-[var(--on-hero)]">
+                {INITIAL_CR_PASSWORD}
+              </span>
             </p>
           </div>
 
@@ -434,6 +806,14 @@ export function AdminCRPanel({
             )}
             <button
               type="button"
+              onClick={() => loadAdminWorkspace(adminToken)}
+              className="ios-btn px-3.5 py-2 text-xs font-medium bg-white/15 hover:bg-white/25 text-[var(--on-hero)] inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
               onClick={handleLogoutAdmin}
               className="ios-btn ios-btn-accent px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
             >
@@ -443,7 +823,7 @@ export function AdminCRPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-stretch">
           <div className="ios-glass-tile p-4 space-y-1.5 sm:col-span-1">
             <label
               htmlFor="admin-branch-select"
@@ -468,7 +848,7 @@ export function AdminCRPanel({
 
           <div className="ios-glass-tile p-4 space-y-1">
             <div className="text-[11px] font-normal text-[var(--on-hero-muted)]">
-              Assigned Positions
+              Assigned CRs
             </div>
             <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
               {assignedCount} / 3
@@ -483,161 +863,677 @@ export function AdminCRPanel({
               {activeCount} / 3
             </div>
           </div>
+
+          <div className="ios-glass-tile p-4 space-y-1">
+            <div className="text-[11px] font-normal text-[var(--on-hero-muted)]">
+              Global Geofencing
+            </div>
+            <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
+              {globalEnabled ? 'Enabled' : 'Disabled'}
+            </div>
+          </div>
         </div>
       </section>
 
-      <section
-        aria-label="Three CR assignment panels"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-5"
-      >
-        {CR_POSITIONS.map((position) => {
-          const slot = currentRoster?.slots[position] || null;
-          const preview = previews[position];
-          const isBusy = busySlot === position;
-          const label = CR_POSITION_LABELS[position];
+      {unreadCrNotifications > 0 && (
+        <div
+          role="status"
+          className="ios-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 border border-[var(--accent)]/40"
+        >
+          <div className="flex items-start gap-2.5 text-xs">
+            <Bell className="w-4 h-4 text-[var(--accent-ink)] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <div className="font-semibold text-[var(--text)]">
+                {unreadCrNotifications} CR Geofence Change Notification
+                {unreadCrNotifications === 1 ? '' : 's'}
+              </div>
+              <p className="text-[var(--muted)]">
+                Section CRs updated geofence locations, radius, or status. Review in Geofences &amp;
+                Activity Logs.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSubTab('geofences')}
+              className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium"
+            >
+              View Logs
+            </button>
+            <button
+              type="button"
+              disabled={geofenceBusy}
+              onClick={handleAcknowledgeLogs}
+              className="ios-btn ios-btn-accent px-3 py-1.5 text-xs font-semibold"
+            >
+              Acknowledge
+            </button>
+          </div>
+        </div>
+      )}
 
-          return (
-            <article key={position} className="ios-card p-6 flex flex-col justify-between gap-5">
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-                      {label}
-                    </h3>
-                    <p className="text-xs text-[var(--muted)]">
-                      {position === 'GIRL_CR'
-                        ? 'Verified female student required'
-                        : 'Verified student in section'}
-                    </p>
+      {/* Admin Sub-tabs */}
+      <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'assignments'}
+          onClick={() => setSubTab('assignments')}
+          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
+            subTab === 'assignments' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Section CR Assignments</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'geofences'}
+          onClick={() => setSubTab('geofences')}
+          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
+            subTab === 'geofences' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>
+            Geofence Control &amp; Logs
+            {unreadCrNotifications > 0 ? ` (${unreadCrNotifications} New)` : ''}
+          </span>
+        </button>
+      </div>
+
+      {subTab === 'assignments' && (
+        <section
+          aria-label="Three CR assignment panels"
+          className="grid grid-cols-1 lg:grid-cols-3 gap-5"
+        >
+          {CR_POSITIONS.map((position) => {
+            const slot = currentRoster?.slots[position] || null;
+            const preview = previews[position];
+            const isBusy = busySlot === position;
+            const label = CR_POSITION_LABELS[position];
+
+            return (
+              <article key={position} className="ios-card p-6 flex flex-col justify-between gap-5">
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                        {label}
+                      </h3>
+                      <p className="text-xs text-[var(--muted)]">
+                        {position === 'GIRL_CR'
+                          ? 'Verified female student required'
+                          : 'Verified student in section'}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold ${
+                        slot
+                          ? slot.active
+                            ? 'text-[var(--safe)]'
+                            : 'text-[var(--danger)]'
+                          : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      {slot ? (slot.active ? 'Active' : 'Deactivated') : 'Vacant'}
+                    </span>
                   </div>
-                  <span
-                    className={`text-xs font-semibold ${
-                      slot
-                        ? slot.active
-                          ? 'text-[var(--safe)]'
-                          : 'text-[var(--danger)]'
-                        : 'text-[var(--muted)]'
-                    }`}
-                  >
-                    {slot ? (slot.active ? 'Active' : 'Deactivated') : 'Vacant'}
-                  </span>
+
+                  {/* Current Assignment Box */}
+                  <div className="ios-well p-4 space-y-2.5">
+                    {slot ? (
+                      <>
+                        <div>
+                          <div className="text-sm font-semibold text-[var(--text)]">
+                            {slot.fullName}
+                          </div>
+                          <div className="text-xs text-[var(--muted)] font-mono-tabular">
+                            Roll {slot.roll} · {slot.gender}
+                          </div>
+                        </div>
+                        <div className="text-[11px] text-[var(--sub)] space-y-0.5">
+                          <div>
+                            {slot.mustChangePassword
+                              ? `Initial password ${INITIAL_CR_PASSWORD} pending change`
+                              : 'Personal password configured (private)'}
+                          </div>
+                          <div
+                            className={
+                              slot.canManageGeofence ? 'text-[var(--safe)]' : 'text-[var(--warn)]'
+                            }
+                          >
+                            Geofence Access:{' '}
+                            {slot.canManageGeofence ? 'Allowed' : 'Revoked by Admin'}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleStatus(position, !slot.active)}
+                            className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
+                          >
+                            {slot.active ? (
+                              <>
+                                <UserX className="w-3.5 h-3.5 text-[var(--warn)]" aria-hidden="true" />
+                                <span>Deactivate</span>
+                              </>
+                            ) : (
+                              <>
+                                <UserCheck className="w-3.5 h-3.5 text-[var(--safe)]" aria-hidden="true" />
+                                <span>Activate</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleToggleGeofencePermission(position, !slot.canManageGeofence)
+                            }
+                            className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
+                          >
+                            {slot.canManageGeofence ? (
+                              <>
+                                <ShieldOff
+                                  className="w-3.5 h-3.5 text-[var(--warn)]"
+                                  aria-hidden="true"
+                                />
+                                <span>Revoke Geofence</span>
+                              </>
+                            ) : (
+                              <>
+                                <ShieldCheck
+                                  className="w-3.5 h-3.5 text-[var(--safe)]"
+                                  aria-hidden="true"
+                                />
+                                <span>Allow Geofence</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleResetCRPassword(position)}
+                            className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Reset Password</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleRemoveCR(position)}
+                            className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="text-xs text-[var(--muted)]">
+                        No student assigned to {label} in {selectedBranch}.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {/* Current Assignment Box */}
-                <div className="ios-well p-4 space-y-2.5">
-                  {slot ? (
-                    <>
-                      <div>
-                        <div className="text-sm font-semibold text-[var(--text)]">
-                          {slot.fullName}
-                        </div>
-                        <div className="text-xs text-[var(--muted)] font-mono-tabular">
-                          Roll {slot.roll} · {slot.gender}
-                        </div>
-                      </div>
-                      <div className="text-[11px] text-[var(--sub)]">
-                        {slot.mustChangePassword
-                          ? 'Initial password CHE68ME03 pending change'
-                          : 'Personal CR password configured'}
-                      </div>
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleToggleStatus(position, !slot.active)}
-                          className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
-                        >
-                          {slot.active ? (
-                            <>
-                              <UserX className="w-3.5 h-3.5 text-[var(--warn)]" aria-hidden="true" />
-                              <span>Deactivate {label}</span>
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck className="w-3.5 h-3.5 text-[var(--safe)]" aria-hidden="true" />
-                              <span>Activate {label}</span>
-                            </>
-                          )}
-                        </button>
+                {/* Separate Assignment Form */}
+                <form onSubmit={(e) => handleAssignCR(e, position)} className="space-y-3 pt-1">
+                  <div>
+                    <label
+                      htmlFor={`cr-roll-${position}`}
+                      className="block text-xs font-medium text-[var(--sub)] mb-1.5"
+                    >
+                      {label} Roll Number
+                    </label>
+                    <input
+                      id={`cr-roll-${position}`}
+                      type="text"
+                      value={rollInputs[position]}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setRollInputs((prev) => ({ ...prev, [position]: val }));
+                        setPreviews((prev) => ({ ...prev, [position]: null }));
+                      }}
+                      placeholder="e.g. 2026051101"
+                      className="ios-input w-full px-3.5 py-2.5 text-xs font-mono-tabular"
+                    />
+                  </div>
 
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleRemoveCR(position)}
-                          className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Remove {label}</span>
-                        </button>
+                  {preview && (
+                    <div className="text-xs p-3 rounded-xl bg-[var(--well)] text-[var(--text)] space-y-0.5">
+                      <div className="font-semibold inline-flex items-center gap-1.5">
+                        <CheckCircle2
+                          className="w-3.5 h-3.5 text-[var(--accent-ink)]"
+                          aria-hidden="true"
+                        />
+                        <span>{preview.fullName}</span>
                       </div>
-                    </>
-                  ) : (
-                    <p className="text-xs text-[var(--muted)]">
-                      No student assigned to {label} in {selectedBranch}.
-                    </p>
+                      <div className="text-[11px] text-[var(--muted)]">
+                        {preview.branch} · {preview.gender} · {preview.batch}
+                      </div>
+                    </div>
                   )}
-                </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleVerifyStudent(position)}
+                      className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Verify</span>
+                    </button>
+
+                    <button
+                      type="submit"
+                      disabled={isBusy}
+                      className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold"
+                    >
+                      {isBusy ? 'Saving...' : slot ? `Replace ${label}` : `Assign ${label}`}
+                    </button>
+                  </div>
+                </form>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {subTab === 'geofences' && (
+        <div className="space-y-6">
+          {/* Global + Section Controls */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section className="ios-card p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Global Geofencing Control
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Admin master override across all 16 branches and sections.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={geofenceBusy}
+                onClick={handleToggleGlobal}
+                className={`ios-btn px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                  globalEnabled
+                    ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                    : 'ios-btn-accent'
+                }`}
+              >
+                {globalEnabled ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Disable Globally</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Enable Globally</span>
+                  </>
+                )}
+              </button>
+            </section>
+
+            <section className="ios-card p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  {selectedBranch} Geofencing
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  {currentSectionGeofence?.enabled
+                    ? 'Active for students in this section (subject to global toggle).'
+                    : 'Disabled for students in this section.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={geofenceBusy || !selectedBranch}
+                onClick={() =>
+                  handleToggleSectionGeofence(!(currentSectionGeofence?.enabled ?? true))
+                }
+                className={`ios-btn px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                  currentSectionGeofence?.enabled
+                    ? 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                    : 'ios-btn-accent'
+                }`}
+              >
+                {currentSectionGeofence?.enabled ? (
+                  <>
+                    <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Disable Section</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Enable Section</span>
+                  </>
+                )}
+              </button>
+            </section>
+          </div>
+
+          {/* Add Custom Zone for Selected Branch */}
+          <section className="ios-card p-6 space-y-4">
+            <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+              Create / Override Section Geofence Zone ({selectedBranch})
+            </h3>
+            <form onSubmit={handleCreateCustomZone} className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="admin-new-zone-name"
+                  className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                >
+                  Zone Name
+                </label>
+                <input
+                  id="admin-new-zone-name"
+                  type="text"
+                  required
+                  value={newZoneName}
+                  onChange={(e) => setNewZoneName(e.target.value)}
+                  placeholder="e.g. Lecture Hall LH-3"
+                  className="ios-input w-full px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor="admin-new-zone-desc"
+                  className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                >
+                  Description
+                </label>
+                <input
+                  id="admin-new-zone-desc"
+                  type="text"
+                  value={newZoneDesc}
+                  onChange={(e) => setNewZoneDesc(e.target.value)}
+                  placeholder="Optional room details"
+                  className="ios-input w-full px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="admin-new-zone-lat"
+                  className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                >
+                  Latitude
+                </label>
+                <input
+                  id="admin-new-zone-lat"
+                  type="text"
+                  value={newZoneLat}
+                  onChange={(e) => setNewZoneLat(e.target.value)}
+                  placeholder="26.731420"
+                  className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="admin-new-zone-lng"
+                  className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                >
+                  Longitude
+                </label>
+                <input
+                  id="admin-new-zone-lng"
+                  type="text"
+                  value={newZoneLng}
+                  onChange={(e) => setNewZoneLng(e.target.value)}
+                  placeholder="83.433180"
+                  className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="admin-new-zone-radius"
+                  className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                >
+                  Radius (m)
+                </label>
+                <input
+                  id="admin-new-zone-radius"
+                  type="number"
+                  min={15}
+                  max={500}
+                  value={newZoneRadius}
+                  onChange={(e) => setNewZoneRadius(Number(e.target.value) || 40)}
+                  className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                />
+              </div>
+              <div className="sm:col-span-5 flex flex-wrap items-end gap-2">
+                <button
+                  type="button"
+                  disabled={geofenceBusy}
+                  onClick={async () => {
+                    try {
+                      const pos = await getCurrentDevicePosition();
+                      setNewZoneLat(String(pos.lat));
+                      setNewZoneLng(String(pos.lng));
+                      onNotify('Filled coordinates from device GPS.', 'success');
+                    } catch (err) {
+                      onNotify(err instanceof Error ? err.message : 'GPS failed.', 'danger');
+                    }
+                  }}
+                  className="ios-btn ios-btn-soft px-3.5 py-2 text-xs font-medium inline-flex items-center gap-1.5"
+                >
+                  <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Use My GPS</span>
+                </button>
+                <button
+                  type="submit"
+                  disabled={geofenceBusy}
+                  className="ios-btn ios-btn-charcoal px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Create Geofence Zone</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          {/* Existing Zones for Selected Branch */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {sectionZonesList.map((zone) => {
+              const draft = zoneDrafts[zone.id] || {
+                name: zone.name,
+                desc: zone.desc,
+                lat: zone.lat !== null ? String(zone.lat) : '',
+                lng: zone.lng !== null ? String(zone.lng) : '',
+                radius: zone.radius,
+              };
+              const isCalibrated = zone.lat !== null && zone.lng !== null;
+
+              return (
+                <article key={zone.id} className="ios-card p-5 space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--text)]">{zone.name}</h4>
+                      <p className="text-xs text-[var(--muted)]">{zone.desc}</p>
+                    </div>
+                    <span
+                      className={`text-xs font-semibold ${
+                        isCalibrated ? 'text-[var(--safe)]' : 'text-[var(--warn)]'
+                      }`}
+                    >
+                      {isCalibrated ? 'Calibrated' : 'Not Calibrated'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-[var(--muted)] mb-1">Lat</label>
+                      <input
+                        type="text"
+                        value={draft.lat}
+                        onChange={(e) =>
+                          setZoneDrafts((prev) => ({
+                            ...prev,
+                            [zone.id]: { ...draft, lat: e.target.value },
+                          }))
+                        }
+                        placeholder="Not set"
+                        className="ios-input w-full px-2.5 py-2 text-xs font-mono-tabular"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--muted)] mb-1">Lng</label>
+                      <input
+                        type="text"
+                        value={draft.lng}
+                        onChange={(e) =>
+                          setZoneDrafts((prev) => ({
+                            ...prev,
+                            [zone.id]: { ...draft, lng: e.target.value },
+                          }))
+                        }
+                        placeholder="Not set"
+                        className="ios-input w-full px-2.5 py-2 text-xs font-mono-tabular"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-[var(--muted)] mb-1">
+                        Radius (m)
+                      </label>
+                      <input
+                        type="number"
+                        min={15}
+                        max={500}
+                        value={draft.radius}
+                        onChange={(e) =>
+                          setZoneDrafts((prev) => ({
+                            ...prev,
+                            [zone.id]: { ...draft, radius: Number(e.target.value) || 40 },
+                          }))
+                        }
+                        className="ios-input w-full px-2.5 py-2 text-xs font-mono-tabular"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={geofenceBusy}
+                      onClick={() => handleSaveZoneOverride(zone.id)}
+                      className="ios-btn ios-btn-charcoal px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Save Override</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={geofenceBusy}
+                      onClick={() => handleCaptureZoneGPSForAdmin(zone.id)}
+                      className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
+                    >
+                      <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Capture GPS</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={geofenceBusy}
+                      onClick={() => handleDeleteZone(zone.id, zone.name)}
+                      className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Geofence Activity Logs */}
+          <section className="ios-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Geofence Activity Audit Logs
+                </h3>
               </div>
 
-              {/* Separate Assignment Form */}
-              <form onSubmit={(e) => handleAssignCR(e, position)} className="space-y-3 pt-1">
-                <div>
-                  <label
-                    htmlFor={`cr-roll-${position}`}
-                    className="block text-xs font-medium text-[var(--sub)] mb-1.5"
-                  >
-                    {label} Roll Number
-                  </label>
-                  <input
-                    id={`cr-roll-${position}`}
-                    type="text"
-                    value={rollInputs[position]}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setRollInputs((prev) => ({ ...prev, [position]: val }));
-                      setPreviews((prev) => ({ ...prev, [position]: null }));
-                    }}
-                    placeholder="e.g. 2026051101"
-                    className="ios-input w-full px-3.5 py-2.5 text-xs font-mono-tabular"
-                  />
-                </div>
-
-                {preview && (
-                  <div className="text-xs p-3 rounded-xl bg-[var(--well)] text-[var(--text)] space-y-0.5">
-                    <div className="font-semibold inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
-                      <span>{preview.fullName}</span>
-                    </div>
-                    <div className="text-[11px] text-[var(--muted)]">
-                      {preview.branch} · {preview.gender} · {preview.batch}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {(['all', 'branch', 'cr'] as const).map((mode) => (
                   <button
+                    key={mode}
                     type="button"
-                    disabled={isBusy}
-                    onClick={() => handleVerifyStudent(position)}
-                    className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
+                    onClick={() => setLogFilter(mode)}
+                    className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                      logFilter === mode ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                    }`}
                   >
-                    <Search className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Verify</span>
+                    {mode === 'all'
+                      ? 'All Sections'
+                      : mode === 'branch'
+                        ? selectedBranch
+                        : 'CR Changes Only'}
                   </button>
+                ))}
+              </div>
+            </div>
 
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold"
-                  >
-                    {isBusy ? 'Saving...' : slot ? `Replace ${label}` : `Assign ${label}`}
-                  </button>
-                </div>
-              </form>
-            </article>
-          );
-        })}
-      </section>
+            {filteredLogs.length === 0 ? (
+              <p className="text-xs text-[var(--muted)] py-3">
+                No geofence activity recorded yet for this filter.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
+                      <th className="py-2 pr-3">Timestamp</th>
+                      <th className="py-2 px-3">Actor</th>
+                      <th className="py-2 px-3">Role</th>
+                      <th className="py-2 px-3">Section</th>
+                      <th className="py-2 px-3">Action</th>
+                      <th className="py-2 pl-3">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--hairline)]">
+                    {filteredLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-[var(--well)]/40 transition-colors">
+                        <td className="py-2.5 pr-3 font-mono-tabular text-[var(--muted)] whitespace-nowrap">
+                          {new Date(log.timestamp).toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-3 text-[var(--text)] font-medium">
+                          {log.userName}{' '}
+                          <span className="font-mono-tabular text-[11px] text-[var(--muted)]">
+                            ({log.userId})
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono-tabular text-[var(--accent-ink)]">
+                          {log.role}
+                        </td>
+                        <td className="py-2.5 px-3 text-[var(--sub)]">{log.branch}</td>
+                        <td className="py-2.5 px-3 font-mono-tabular text-[var(--text)]">
+                          {log.action}
+                        </td>
+                        <td className="py-2.5 pl-3 text-[var(--sub)]">{log.details}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

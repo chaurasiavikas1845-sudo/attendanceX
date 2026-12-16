@@ -30,6 +30,7 @@ interface LiveEngineBannerProps {
   zones: Record<string, GeofenceZone>;
   liveGPS: LiveGPSState;
   now: EffectiveNow;
+  geofenceEnabled: boolean;
   onToggleTodayHoliday: () => void;
   onCancelActiveClass: (slotId: string) => void;
 }
@@ -40,6 +41,7 @@ export function LiveEngineBanner({
   zones,
   liveGPS,
   now,
+  geofenceEnabled,
   onToggleTodayHoliday,
   onCancelActiveClass,
 }: LiveEngineBannerProps) {
@@ -112,7 +114,9 @@ export function LiveEngineBanner({
       meta = `${activeSlot.start}–${activeSlot.end} (${activeDuration}) · Room ${activeSlot.room || '—'} · ${credits} Credit(s)`;
       zoneName = distInfo.zone ? distInfo.zone.name : activeSlot.zoneId;
 
-      if (!distInfo.calibrated || !distInfo.zone || distInfo.zone.lat === null || distInfo.zone.lng === null) {
+      if (!geofenceEnabled) {
+        distanceDisplay = 'Paused';
+      } else if (!distInfo.calibrated || !distInfo.zone || distInfo.zone.lat === null || distInfo.zone.lng === null) {
         distanceDisplay = 'Uncalibrated';
       } else if (distInfo.distance !== null) {
         distanceDisplay = `${distInfo.distance} m`;
@@ -122,6 +126,8 @@ export function LiveEngineBanner({
 
       if (locked && existingLog && existingLog.status === 'PRESENT') {
         statusBarLabel = 'Present & Locked for Today';
+      } else if (!geofenceEnabled) {
+        statusBarLabel = 'Geofencing paused by CR / Admin';
       } else {
         statusBarLabel = `15m Dwell: ${formatSecondsMMSS(currentDwell)} / 15:00`;
       }

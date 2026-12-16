@@ -1,12 +1,16 @@
 import type {
   CRPosition,
   CRSessionProfile,
+  GeofenceActivityLog,
+  GeofenceZone,
   SectionAnnouncement,
   SectionAttendanceSummary,
   SectionCRRoster,
   SectionCRSlots,
+  SectionGeofenceConfig,
   SectionPollView,
   StudentGender,
+  StudentGeofenceStatus,
 } from '../types/attendance';
 
 export class ApiError extends Error {
@@ -126,6 +130,109 @@ export function removeCRSlot(
   );
 }
 
+export function updateCRGeofencePermission(
+  token: string,
+  payload: { branch: string; position: CRPosition; canManageGeofence: boolean }
+) {
+  return requestJson<{ branch: string; slots: SectionCRSlots }>(
+    '/api/admin/cr/geofence-permission',
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function resetCRPassword(
+  token: string,
+  payload: { branch: string; position: CRPosition }
+) {
+  return requestJson<{ ok: boolean; branch: string; slots: SectionCRSlots }>(
+    '/api/admin/cr/reset-password',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function fetchAdminGeofences(token: string) {
+  return requestJson<{
+    globalEnabled: boolean;
+    sections: Record<string, SectionGeofenceConfig>;
+    logs: GeofenceActivityLog[];
+    unreadCrNotifications: number;
+  }>('/api/admin/geofences', {}, token);
+}
+
+export function toggleGlobalGeofence(token: string, enabled: boolean) {
+  return requestJson<{ globalEnabled: boolean }>(
+    '/api/admin/geofences/global',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    },
+    token
+  );
+}
+
+export function toggleAdminSectionGeofence(token: string, branch: string, enabled: boolean) {
+  return requestJson<{ section: SectionGeofenceConfig }>(
+    '/api/admin/geofences/section/status',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ branch, enabled }),
+    },
+    token
+  );
+}
+
+export function upsertAdminGeofenceZone(
+  token: string,
+  payload: {
+    branch: string;
+    zoneId?: string;
+    name: string;
+    desc?: string;
+    lat: number | null;
+    lng: number | null;
+    radius: number;
+  }
+) {
+  return requestJson<{ section: SectionGeofenceConfig; zone: GeofenceZone }>(
+    '/api/admin/geofences/section/zone',
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function deleteAdminGeofenceZone(
+  token: string,
+  payload: { branch: string; zoneId: string }
+) {
+  return requestJson<{ section: SectionGeofenceConfig }>(
+    '/api/admin/geofences/section/zone',
+    {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function acknowledgeAdminGeofenceLogs(token: string) {
+  return requestJson<{ ok: boolean; unreadCrNotifications: number }>(
+    '/api/admin/geofences/logs/acknowledge',
+    { method: 'POST' },
+    token
+  );
+}
+
 // ==================== CR API ====================
 
 export function loginCR(roll: string, password: string) {
@@ -231,13 +338,193 @@ export function deleteCRPoll(token: string, id: string) {
   );
 }
 
-// ==================== STUDENT SECTION API ====================
+export function fetchCRGeofences(token: string, branch: string) {
+  const q = new URLSearchParams({ branch }).toString();
+  return requestJson<{
+    branch: string;
+    globalEnabled: boolean;
+    canManageGeofence: boolean;
+    config: SectionGeofenceConfig;
+    logs: GeofenceActivityLog[];
+  }>(`/api/cr/geofences?${q}`, {}, token);
+}
 
-export function createStudentSession(roll: string) {
-  return requestJson<{ token: string; roll: string; branch: string }>('/api/student/session', {
+export function toggleCRSectionGeofence(token: string, branch: string, enabled: boolean) {
+  return requestJson<{ config: SectionGeofenceConfig }>(
+    '/api/cr/geofences/status',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ branch, enabled }),
+    },
+    token
+  );
+}
+
+export function upsertCRGeofenceZone(
+  token: string,
+  payload: {
+    branch: string;
+    zoneId?: string;
+    name: string;
+    desc?: string;
+    lat: number | null;
+    lng: number | null;
+    radius: number;
+  }
+) {
+  return requestJson<{ config: SectionGeofenceConfig; zone: GeofenceZone }>(
+    '/api/cr/geofences/zone',
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function calibrateAllCRZones(
+  token: string,
+  payload: { branch: string; lat: number; lng: number; radius?: number }
+) {
+  return requestJson<{ config: SectionGeofenceConfig }>(
+    '/api/cr/geofences/calibrate-all',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function deleteCRGeofenceZone(
+  token: string,
+  payload: { branch: string; zoneId: string }
+) {
+  return requestJson<{ config: SectionGeofenceConfig }>(
+    '/api/cr/geofences/zone',
+    {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+// ==================== STUDENT ROLL EMAIL OTP & SECTION API ====================
+
+export function lookupStudentForOtp(roll: string) {
+  const q = new URLSearchParams({ roll: roll.trim().toLowerCase() }).toString();
+  return requestJson<{
+    roll: string;
+    fullName: string;
+    branch: string;
+    section: string;
+    batch: 'P1/T1' | 'P2/T2';
+    gender: StudentGender;
+    email: string;
+    accountBound: boolean;
+  }>(`/api/auth/student/lookup?${q}`);
+}
+
+export function sendStudentOtp(roll: string) {
+  return requestJson<{
+    ok: boolean;
+    roll: string;
+    email: string;
+    expiresInSeconds: number;
+    resendCooldownSeconds: number;
+  }>('/api/auth/otp/send', {
     method: 'POST',
-    body: JSON.stringify({ roll }),
+    body: JSON.stringify({ roll: roll.trim().toLowerCase() }),
   });
+}
+
+export function resendStudentOtp(roll: string) {
+  return requestJson<{
+    ok: boolean;
+    roll: string;
+    email: string;
+    expiresInSeconds: number;
+    resendCooldownSeconds: number;
+  }>('/api/auth/otp/resend', {
+    method: 'POST',
+    body: JSON.stringify({ roll: roll.trim().toLowerCase() }),
+  });
+}
+
+export function verifyStudentOtp(roll: string, otp: string, firebaseUid?: string | null) {
+  return requestJson<{
+    token: string;
+    student: {
+      username: string;
+      fullName: string;
+      branch: string;
+      section: string;
+      batch: 'P1/T1' | 'P2/T2';
+      gender: StudentGender;
+      email: string;
+    };
+  }>('/api/auth/otp/verify', {
+    method: 'POST',
+    body: JSON.stringify({
+      roll: roll.trim().toLowerCase(),
+      otp: otp.trim(),
+      ...(firebaseUid ? { firebaseUid } : {}),
+    }),
+  });
+}
+
+export function linkStudentFirebaseAccount(token: string, firebaseUid: string) {
+  return requestJson<{ ok: boolean; roll: string; firebaseUid: string }>(
+    '/api/auth/student/firebase-link',
+    {
+      method: 'POST',
+      body: JSON.stringify({ firebaseUid }),
+    },
+    token
+  );
+}
+
+export function createStudentSession(roll: string, currentToken?: string | null) {
+  return requestJson<{ token: string; roll: string; branch: string }>(
+    '/api/student/session',
+    {
+      method: 'POST',
+      body: JSON.stringify({ roll }),
+    },
+    currentToken
+  );
+}
+
+export function fetchStudentGeofence(token: string) {
+  return requestJson<StudentGeofenceStatus>('/api/student/geofence', {}, token);
+}
+
+export function verifyStudentLocation(
+  token: string,
+  payload: { lat: number; lng: number; zoneId?: string }
+) {
+  return requestJson<{
+    branch: string;
+    globalEnabled: boolean;
+    sectionEnabled: boolean;
+    effectiveEnabled: boolean;
+    results: Array<{
+      zoneId: string;
+      zoneName: string;
+      calibrated: boolean;
+      inside: boolean;
+      distance: number | null;
+      radius: number;
+    }>;
+  }>(
+    '/api/student/verify-location',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
 }
 
 export function syncStudentAttendance(
@@ -273,3 +560,4 @@ export function voteStudentPoll(token: string, pollId: string, optionId: string)
     token
   );
 }
+

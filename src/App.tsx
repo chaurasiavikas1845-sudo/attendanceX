@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { User as FirebaseUser } from 'firebase/auth';
+import { AboutUsTab } from './components/AboutUsTab';
 import { AuthScreen } from './components/AuthScreen';
 import { DashboardSummaryCard, DashboardTab } from './components/DashboardTab';
-import { DeveloperTab } from './components/DeveloperTab';
 import { HeaderBar } from './components/HeaderBar';
 import { HistoryTab } from './components/HistoryTab';
 import { HolidaysTab } from './components/HolidaysTab';
@@ -10,9 +11,18 @@ import { ResetModal } from './components/ResetModal';
 import { SectionTab } from './components/SectionTab';
 import { ToastContainer } from './components/ToastContainer';
 import { ZonesTab } from './components/ZonesTab';
-import { createStudentSession, syncStudentAttendance } from './services/crApi';
-import { DEFAULT_ZONES } from './data/schedules';
-import { STUDENT_DATABASE } from './data/students';
+import {
+  fetchStudentGeofence,
+  linkStudentFirebaseAccount,
+  syncStudentAttendance,
+  verifyStudentLocation,
+} from './services/crApi';
+import {
+  signInWithFirebaseGoogle,
+  signOutFirebase,
+  subscribeFirebaseAuth,
+  syncStudentToFirestore,
+} from './services/firebaseService';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useTheme } from './hooks/useTheme';
 import type {
@@ -42,66 +52,33 @@ import {
   isDayHoliday,
   isSlotCancelled,
   parseTimeToMinutes,
-  simpleHash,
 } from './utils/attendanceLogic';
 import {
-  getAccountsRegistry,
-  getActiveSessionUsername,
-  getSharedZones,
   loadUserAppState,
-  saveAccountsRegistry,
-  saveSharedZones,
   saveUserAppState,
   setActiveSessionUsername,
 } from './utils/storage';
 
-function resolveInitialUser(): StudentProfile | null {
-  try {
-    const activeRoll = getActiveSessionUsername();
-    if (activeRoll) {
-      const reg = getAccountsRegistry();
-      const student = STUDENT_DATABASE[activeRoll];
-      if (reg[activeRoll] && student) {
-        return { ...reg[activeRoll], ...student };
-      }
-    }
-
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
-      const demoRoll = '2026051101';
-      const student = STUDENT_DATABASE[demoRoll];
-      if (student) {
-        const reg = getAccountsRegistry();
-        if (!reg[demoRoll]) {
-          reg[demoRoll] = { username: demoRoll, passwordHash: simpleHash('demo1234') };
-          saveAccountsRegistry(reg);
-        }
-        setActiveSessionUsername(demoRoll);
-        return { ...reg[demoRoll], ...student };
-      }
-    }
-  } catch {
-    // Ignore storage/URL parsing errors
-  }
-  return null;
-}
-
 export default function App() {
   const { theme, toggleTheme } = useTheme();
-  const [user, setUser] = useState<StudentProfile | null>(resolveInitialUser);
-  const [appState, setAppState] = useState<UserAppState>(() =>
-    user ? loadUserAppState(user.username) : getFreshUserState()
-  );
+  const [user, setUser] = useState<StudentProfile | null>(null);
+  const [appState, setAppState] = useState<UserAppState>(() => getFreshUserState());
   const [zones, setZones] = useState<Record<string, GeofenceZone>>(() =>
-    getSharedZones(user?.branch)
+    buildBranchZones({}, undefined)
   );
+  const [geofenceGlobalEnabled, setGeofenceGlobalEnabled] = useState(true);
+  const [geofenceSectionEnabled, setGeofenceSectionEnabled] = useState(true);
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [now, setNow] = useState<EffectiveNow>(() => getEffectiveNow());
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [resetOpen, setResetOpen] = useState(false);
   const [studentToken, setStudentToken] = useState<string | null>(null);
+  const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const linkedPairRef = useRef<string | null>(null);
 
   const lastTickRef = useRef<number>(Date.now());
+  const geofenceEffectiveEnabled = geofenceGlobalEnabled && geofenceSectionEnabled;
 
   const showToast = useCallback(
     (message: string, type: 'success' | 'danger' | 'info' = 'info') => {
@@ -127,41 +104,85 @@ export default function App() {
   }, [user, appState]);
 
   useEffect(() => {
-    setZones(getSharedZones(user?.branch));
+    setZones(buildBranchZones({}, user?.branch));
   }, [user]);
 
+  useEffect(() => {
+    const unsub = subscribeFirebaseAuth(({ authReady, firebaseUser: fbUser }) => {
+      setFirebaseAuthReady(authReady);
+      setFirebaseUser(fbUser);
+    });
+    return () => unsub();
+  }, []);
+
   const ensureStudentSession = useCallback(async (): Promise<string | null> => {
-    if (!user) return null;
-    if (studentToken) return studentToken;
+    if (!user || !studentToken) return null;
+    return studentToken;
+  }, [user, studentToken]);
+
+  const refreshStudentGeofence = useCallback(async () => {
+    if (!user || !studentToken) return;
     try {
-      const res = await createStudentSession(user.username);
-      setStudentToken(res.token);
-      return res.token;
+      const status = await fetchStudentGeofence(studentToken);
+      setGeofenceGlobalEnabled(status.globalEnabled);
+      setGeofenceSectionEnabled(status.sectionEnabled);
+      setZones(buildBranchZones(status.zones, user.branch));
     } catch {
-      return null;
+      // Keep current view if transient network error occurs
     }
   }, [user, studentToken]);
 
   useEffect(() => {
-    if (!user) {
-      setStudentToken(null);
+    if (!user || !studentToken) {
+      return;
+    }
+    refreshStudentGeofence();
+    const id = window.setInterval(() => {
+      refreshStudentGeofence();
+    }, 20000);
+    return () => window.clearInterval(id);
+  }, [user, studentToken, refreshStudentGeofence]);
+
+  useEffect(() => {
+    if (!user || !studentToken) {
       return;
     }
     let cancelled = false;
     const sync = async () => {
-      const tok = studentToken || (await ensureStudentSession());
-      if (!tok || cancelled) return;
+      if (cancelled) return;
       const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
-      await syncStudentAttendance(tok, {
+      await syncStudentAttendance(studentToken, {
         attendedCredits: stats.totalAttended,
         conductedCredits: stats.totalConducted,
       }).catch(() => {});
+
+      if (firebaseAuthReady && firebaseUser) {
+        const pairKey = `${user.username}:${firebaseUser.uid}`;
+        if (linkedPairRef.current !== pairKey) {
+          try {
+            await linkStudentFirebaseAccount(studentToken, firebaseUser.uid);
+            linkedPairRef.current = pairKey;
+          } catch (err) {
+            if (err instanceof Error && !cancelled) {
+              showToast(err.message, 'danger');
+            }
+            return;
+          }
+        }
+        await syncStudentToFirestore(
+          firebaseUser.uid,
+          user,
+          stats.totalAttended,
+          stats.totalConducted,
+          appState.logs.length
+        ).catch(() => {});
+      }
     };
     sync();
     return () => {
       cancelled = true;
     };
-  }, [user, appState.logs, studentToken, ensureStudentSession]);
+  }, [user, appState.logs, studentToken, firebaseAuthReady, firebaseUser, showToast]);
 
   const buildLogEntry = useCallback(
     (
@@ -316,7 +337,7 @@ export default function App() {
           });
         }
 
-        if (!holidayActive) {
+        if (!holidayActive && geofenceEffectiveEnabled) {
           const activeSlot = todaysClasses.find((s) => {
             const startMin = parseTimeToMinutes(s.start);
             const endMin = parseTimeToMinutes(s.end);
@@ -388,22 +409,25 @@ export default function App() {
     runTick();
     const intervalId = window.setInterval(runTick, 1000);
     return () => window.clearInterval(intervalId);
-  }, [user, zones, liveGPS, buildLogEntry, showToast]);
+  }, [user, zones, liveGPS, geofenceEffectiveEnabled, buildLogEntry, showToast]);
 
-  const handleAuthenticated = useCallback((profile: StudentProfile) => {
+  const handleAuthenticated = useCallback((profile: StudentProfile, token: string) => {
     setActiveSessionUsername(profile.username);
-    setStudentToken(null);
+    linkedPairRef.current = null;
+    setStudentToken(token);
     setUser(profile);
     setAppState(loadUserAppState(profile.username));
-    setZones(getSharedZones(profile.branch));
+    setZones(buildBranchZones({}, profile.branch));
     setActiveTab('dashboard');
   }, []);
 
   const handleLogout = useCallback(() => {
     setActiveSessionUsername(null);
+    linkedPairRef.current = null;
     setStudentToken(null);
     setUser(null);
     setAppState(getFreshUserState());
+    signOutFirebase().catch(() => {});
     showToast('Logged out cleanly', 'info');
   }, [showToast]);
 
@@ -538,60 +562,75 @@ export default function App() {
     [user, appState.lockedSlotsToday, zones, buildLogEntry, showToast]
   );
 
-  const handleCaptureZoneGPS = useCallback(
-    (zoneId: string) => {
-      if (liveGPS.lat === null || liveGPS.lng === null) {
-        showToast('Waiting for live device GPS lock. Allow browser Location permission.', 'danger');
+  const handleVerifyStudentLocation = useCallback(async () => {
+    if (!user) return;
+    const tok = studentToken || (await ensureStudentSession());
+    if (!tok) {
+      showToast('Student session not initialized yet.', 'danger');
+      return;
+    }
+
+    let lat = liveGPS.lat;
+    let lng = liveGPS.lng;
+
+    if (lat === null || lng === null) {
+      if (!('geolocation' in navigator)) {
+        showToast('Geolocation is not supported by your device browser.', 'danger');
         return;
       }
-      setZones((prev) => {
-        const target = prev[zoneId];
-        if (!target) return prev;
-        const next = {
-          ...prev,
-          [zoneId]: { ...target, lat: liveGPS.lat, lng: liveGPS.lng },
-        };
-        saveSharedZones(next);
-        showToast(`Captured Campus GPS for ${target.name}!`, 'success');
-        return next;
-      });
-    },
-    [liveGPS.lat, liveGPS.lng, showToast]
-  );
+      try {
+        const pos = await new Promise<{ lat: number; lng: number }>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(
+            (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+            (err) => reject(new Error(err.message || 'Location permission denied.')),
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+          );
+        });
+        lat = pos.lat;
+        lng = pos.lng;
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Enable device location permission to verify.',
+          'danger'
+        );
+        return;
+      }
+    }
 
-  const handleDemoSetAllZones = useCallback(() => {
-    const lat = liveGPS.lat !== null ? liveGPS.lat : 26.73142;
-    const lng = liveGPS.lng !== null ? liveGPS.lng : 83.43318;
-    setZones((prev) => {
-      const next: Record<string, GeofenceZone> = {};
-      Object.entries(prev).forEach(([k, zone]) => {
-        next[k] = { ...zone, lat, lng };
-      });
-      saveSharedZones(next);
-      return next;
-    });
-    showToast('All classrooms & labs calibrated for campus tracking!', 'success');
-  }, [liveGPS.lat, liveGPS.lng, showToast]);
+    try {
+      const res = await verifyStudentLocation(tok, { lat, lng });
+      setGeofenceGlobalEnabled(res.globalEnabled);
+      setGeofenceSectionEnabled(res.sectionEnabled);
+      await refreshStudentGeofence();
 
-  const handleUpdateZoneField = useCallback(
-    (zoneId: string, field: 'lat' | 'lng' | 'radius', value: string) => {
-      setZones((prev) => {
-        const target = prev[zoneId];
-        if (!target) return prev;
-        let updated: GeofenceZone;
-        if (field === 'radius') {
-          updated = { ...target, radius: Number(value) || 40 };
+      if (!res.effectiveEnabled) {
+        showToast('Location checked — geofencing is currently paused by CR/Admin.', 'info');
+        return;
+      }
+      const insideZones = res.results.filter((r) => r.inside);
+      if (insideZones.length > 0) {
+        showToast(
+          `Verified inside ${insideZones.map((z) => z.zoneName).join(', ')}!`,
+          'success'
+        );
+      } else {
+        const calibrated = res.results.filter((r) => r.calibrated);
+        if (calibrated.length === 0) {
+          showToast('Section geofence coordinates are pending CR/Admin setup.', 'info');
         } else {
-          const parsed = parseFloat(value);
-          updated = { ...target, [field]: Number.isNaN(parsed) ? null : parsed };
+          const nearest = calibrated.reduce((a, b) =>
+            (a.distance ?? Infinity) <= (b.distance ?? Infinity) ? a : b
+          );
+          showToast(
+            `Outside section zones (nearest: ${nearest.zoneName}, ${nearest.distance}m away).`,
+            'danger'
+          );
         }
-        const next = { ...prev, [zoneId]: updated };
-        saveSharedZones(next);
-        return next;
-      });
-    },
-    []
-  );
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Location verification failed.', 'danger');
+    }
+  }, [user, studentToken, ensureStudentSession, liveGPS.lat, liveGPS.lng, refreshStudentGeofence, showToast]);
 
   const handleAddManualLog = useCallback(
     (entry: {
@@ -656,7 +695,8 @@ export default function App() {
 
   const handleExportJSON = useCallback(() => {
     if (!user) return;
-    const payload = { profile: user, state: appState, zones };
+    const { passwordHash: _omittedHash, ...safeProfile } = user;
+    const payload = { profile: safeProfile, state: appState };
     const dataStr =
       'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(payload, null, 2));
     const a = document.createElement('a');
@@ -666,7 +706,7 @@ export default function App() {
     a.click();
     a.remove();
     showToast('Personal JSON backup downloaded', 'success');
-  }, [user, appState, zones, showToast]);
+  }, [user, appState, showToast]);
 
   const handleImportJSON = useCallback(
     (file: File) => {
@@ -676,11 +716,6 @@ export default function App() {
         try {
           const parsed = JSON.parse(String(e.target?.result || ''));
           const importedState = parsed.state || parsed;
-          if (parsed.zones) {
-            const merged = buildBranchZones({ ...DEFAULT_ZONES, ...parsed.zones }, user.branch);
-            saveSharedZones(merged);
-            setZones(merged);
-          }
           setAppState((prev) => ({
             logs: Array.isArray(importedState.logs) ? importedState.logs : prev.logs,
             dwellSecondsToday: importedState.dwellSecondsToday || prev.dwellSecondsToday,
@@ -691,7 +726,7 @@ export default function App() {
               ? { ...prev.settings, ...importedState.settings }
               : prev.settings,
           }));
-          showToast('Personal backup restored successfully!', 'success');
+          showToast('Personal attendance backup restored successfully!', 'success');
         } catch {
           showToast('Invalid JSON backup file.', 'danger');
         }
@@ -707,10 +742,28 @@ export default function App() {
     showToast('Your attendance logs and locks have been cleared.', 'info');
   }, [showToast]);
 
-  const handleRefreshDiagnostics = useCallback(() => {
-    setZones(getSharedZones(user?.branch));
-    showToast('Refreshed branch timetable & GPS zones', 'info');
-  }, [user?.branch, showToast]);
+  const handleConnectFirebaseSync = useCallback(async () => {
+    if (!user || !studentToken) return;
+    try {
+      const fbUser = firebaseUser || (await signInWithFirebaseGoogle());
+      await linkStudentFirebaseAccount(studentToken, fbUser.uid);
+      linkedPairRef.current = `${user.username}:${fbUser.uid}`;
+      const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
+      await syncStudentToFirestore(
+        fbUser.uid,
+        user,
+        stats.totalAttended,
+        stats.totalConducted,
+        appState.logs.length
+      );
+      showToast('Synced attendance profile to Firebase Firestore', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to link Firebase cloud sync.',
+        'danger'
+      );
+    }
+  }, [user, studentToken, firebaseUser, appState.logs, showToast]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -742,6 +795,7 @@ export default function App() {
                       zones={zones}
                       liveGPS={liveGPS}
                       now={now}
+                      geofenceEnabled={geofenceEffectiveEnabled}
                       onToggleTodayHoliday={handleToggleTodayHoliday}
                       onCancelActiveClass={handleToggleCancelSlotToday}
                     />
@@ -786,9 +840,9 @@ export default function App() {
                 user={user}
                 zones={zones}
                 liveGPS={liveGPS}
-                onCaptureZoneGPS={handleCaptureZoneGPS}
-                onUpdateZoneField={handleUpdateZoneField}
-                onDemoSetAllZones={handleDemoSetAllZones}
+                globalEnabled={geofenceGlobalEnabled}
+                sectionEnabled={geofenceSectionEnabled}
+                onVerifyLocation={handleVerifyStudentLocation}
               />
             )}
 
@@ -798,14 +852,16 @@ export default function App() {
                 studentToken={studentToken}
                 onEnsureStudentSession={ensureStudentSession}
                 onNotify={showToast}
+                onGeofencesUpdated={refreshStudentGeofence}
               />
             )}
 
-            {activeTab === 'developer' && (
-              <DeveloperTab
+            {activeTab === 'about' && (
+              <AboutUsTab
                 user={user}
-                zones={zones}
-                onRefreshDiagnostics={handleRefreshDiagnostics}
+                firebaseConnected={Boolean(firebaseUser)}
+                firebaseEmail={firebaseUser?.email ?? null}
+                onConnectFirebaseSync={handleConnectFirebaseSync}
               />
             )}
 

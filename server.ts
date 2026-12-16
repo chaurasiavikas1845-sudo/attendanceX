@@ -5,26 +5,40 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { STUDENT_DATABASE } from './src/data/students.ts';
+import nodemailer from 'nodemailer';
+import { SCHEDULES_BY_BRANCH_SECTION } from './src/data/schedules.ts';
+import {
+  STUDENT_DATABASE,
+  extractSectionFromBranch,
+  getStudentCollegeEmail,
+} from './src/data/students.ts';
 import type {
   CRAssignmentPublic,
   CRPosition,
   CRSessionProfile,
+  GeofenceActivityLog,
+  GeofenceActorRole,
+  GeofenceLogAction,
+  GeofenceZone,
   SectionAnnouncement,
   SectionAttendanceSummary,
   SectionCRRoster,
   SectionCRSlots,
+  SectionGeofenceConfig,
   SectionPollView,
   StudentGender,
   StudentRecord,
+  TimetableSlot,
 } from './src/types/attendance.ts';
 import {
   CR_POSITIONS,
+  INITIAL_CR_PASSWORD,
   canCRAccessSection,
   createEmptySectionSlots,
   normalizeBranchList,
   validateCRAssignment,
   validateCRPasswordChange,
+  validateGeofenceZoneInput,
 } from './src/utils/crLogic.ts';
 
 interface StoredCRAssignment {
@@ -36,6 +50,7 @@ interface StoredCRAssignment {
   passwordHash: string;
   mustChangePassword: boolean;
   active: boolean;
+  canManageGeofence: boolean;
   assignedAt: string;
   updatedAt: string;
 }
@@ -66,12 +81,38 @@ interface StoredStudentAttendance {
   lastSyncedAt: string;
 }
 
+interface StoredStudentAccount {
+  roll: string;
+  email: string;
+  branch: string;
+  section: string;
+  fullName: string;
+  firebaseUid?: string | null;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+interface StoredOtpChallenge {
+  roll: string;
+  email: string;
+  otpHash: string;
+  expiresAtMs: number;
+  lastSentAtMs: number;
+  sendTimestamps: number[];
+  attempts: number;
+}
+
 interface CRStoreData {
   adminPasswordHash: string | null;
   assignments: Record<string, Record<CRPosition, StoredCRAssignment | null>>;
   polls: StoredPoll[];
   announcements: SectionAnnouncement[];
   studentAttendance: Record<string, StoredStudentAttendance>;
+  studentAccounts: Record<string, StoredStudentAccount>;
+  otpChallenges: Record<string, StoredOtpChallenge>;
+  geofenceGlobalEnabled: boolean;
+  sectionGeofences: Record<string, SectionGeofenceConfig>;
+  geofenceLogs: GeofenceActivityLog[];
 }
 
 interface AdminSession {
@@ -107,10 +148,22 @@ interface AuthenticatedRequest extends Request {
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
+const OTP_MAX_SENDS_PER_WINDOW = 5;
+const OTP_MAX_VERIFY_ATTEMPTS = 5;
+
+class EmailServiceNotConfiguredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EmailServiceNotConfiguredError';
+  }
+}
 
 function getInitialCRPassword(): string {
   const configured = (process.env.INITIAL_CR_PASSWORD || '').trim();
-  return configured || 'CHE68ME03';
+  return configured || INITIAL_CR_PASSWORD;
 }
 
 function getEnvAdminPasscode(): string {
@@ -140,6 +193,75 @@ function safeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(aDigest, bDigest);
 }
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeKey(key: string): boolean {
+  return Boolean(key) && !UNSAFE_KEYS.has(key);
+}
+
+function zoneSlug(value: string): string {
+  return String(value || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function getSlotZoneLabel(slot: TimetableSlot): string {
+  const room = String(slot.room || '').trim();
+  const isLab = slot.zoneId === 'PRACTICAL-LAB' || /PRACTICAL|LAB/i.test(slot.type || '');
+  if (isLab) {
+    if (room && room.toLowerCase() !== 'practical lab') return room;
+    return `${slot.subject || 'Practical'} Practical Lab`;
+  }
+  return room || 'Classroom';
+}
+
+function getSlotZoneId(slot: TimetableSlot, branch: string): string {
+  const department = zoneSlug(String(branch).split(' • Sec-')[0]);
+  const isLab = slot.zoneId === 'PRACTICAL-LAB' || /PRACTICAL|LAB/i.test(slot.type || '');
+  const label = getSlotZoneLabel(slot);
+  if (isLab) return `BRANCH-${department}-LAB-${zoneSlug(label)}`;
+  if (slot.zoneId === 'CLASSROOM' || !slot.zoneId) {
+    return `BRANCH-${department}-ROOM-${zoneSlug(label)}`;
+  }
+  return slot.zoneId;
+}
+
+function buildSectionDefaultZones(branch: string): Record<string, GeofenceZone> {
+  const zones: Record<string, GeofenceZone> = {};
+  const department = String(branch).split(' • Sec-')[0];
+  const branchSchedule = SCHEDULES_BY_BRANCH_SECTION[branch];
+  const slots = branchSchedule?.slots || [];
+
+  for (const slot of slots) {
+    const id = getSlotZoneId(slot, branch);
+    if (!isSafeKey(id) || zones[id]) continue;
+    const isLab = slot.zoneId === 'PRACTICAL-LAB' || /PRACTICAL|LAB/i.test(slot.type || '');
+    const room = getSlotZoneLabel(slot);
+    zones[id] = {
+      id,
+      name: room,
+      desc: `${isLab ? 'Practical lab' : 'Classroom'} location for ${department}`,
+      lat: null,
+      lng: null,
+      radius: 40,
+      isCustom: false,
+    };
+  }
+  return zones;
+}
+
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 function toPublicAssignment(item: StoredCRAssignment | null): CRAssignmentPublic | null {
   if (!item) return null;
   return {
@@ -149,6 +271,7 @@ function toPublicAssignment(item: StoredCRAssignment | null): CRAssignmentPublic
     branch: item.branch,
     gender: item.gender,
     active: item.active,
+    canManageGeofence: item.canManageGeofence !== false,
     mustChangePassword: item.mustChangePassword,
     assignedAt: item.assignedAt,
     updatedAt: item.updatedAt,
@@ -191,8 +314,65 @@ function toPollView(poll: StoredPoll, viewerRoll?: string): SectionPollView {
   };
 }
 
+export interface OtpDispatchPayload {
+  roll: string;
+  email: string;
+  otp: string;
+  expiresInSeconds: number;
+}
+
 export interface CreateAppOptions {
   dataFilePath?: string;
+  sendOtpEmail?: (payload: OtpDispatchPayload) => Promise<void>;
+}
+
+async function sendOtpViaConfiguredProvider(payload: OtpDispatchPayload): Promise<void> {
+  const smtpHost = (process.env.SMTP_HOST || '').trim();
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || '').trim();
+  const smtpPort = Number(process.env.SMTP_PORT || '587');
+  const smtpFrom = (process.env.SMTP_FROM || smtpUser || 'noreply@mmmut.ac.in').trim();
+
+  if (smtpHost && smtpUser && smtpPass) {
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: Number.isFinite(smtpPort) ? smtpPort : 587,
+      secure: smtpPort === 465,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+    await transporter.sendMail({
+      from: smtpFrom,
+      to: payload.email,
+      subject: 'MMMUT Attendance Tracker — Your 6-Digit Verification OTP',
+      text: `Your 6-digit login code for Roll Number ${payload.roll} (${payload.email}) is ${payload.otp}. This code expires in ${Math.round(payload.expiresInSeconds / 60)} minutes. Do not share this code with anyone.`,
+    });
+    return;
+  }
+
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  if (resendKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: smtpFrom,
+        to: [payload.email],
+        subject: 'MMMUT Attendance Tracker — Your 6-Digit Verification OTP',
+        text: `Your 6-digit login code for Roll Number ${payload.roll} (${payload.email}) is ${payload.otp}. This code expires in ${Math.round(payload.expiresInSeconds / 60)} minutes.`,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error(`Email provider rejected delivery (${res.status}).`);
+    }
+    return;
+  }
+
+  throw new EmailServiceNotConfiguredError(
+    'Email OTP service is not configured. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS (or RESEND_API_KEY) in environment secrets.'
+  );
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -212,8 +392,18 @@ export function createApp(options: CreateAppOptions = {}) {
 
   const createInitialStore = (): CRStoreData => {
     const assignments: Record<string, Record<CRPosition, StoredCRAssignment | null>> = {};
+    const sectionGeofences: Record<string, SectionGeofenceConfig> = {};
     for (const branch of allBranches) {
       assignments[branch] = { MAIN_CR: null, CO_CR: null, GIRL_CR: null };
+      sectionGeofences[branch] = {
+        branch,
+        enabled: true,
+        zones: buildSectionDefaultZones(branch),
+        updatedAt: null,
+        updatedByRole: null,
+        updatedById: null,
+        updatedByName: null,
+      };
     }
     return {
       adminPasswordHash: null,
@@ -221,6 +411,19 @@ export function createApp(options: CreateAppOptions = {}) {
       polls: [],
       announcements: [],
       studentAttendance: {},
+      studentAccounts: {},
+      otpChallenges: {},
+      geofenceGlobalEnabled: true,
+      sectionGeofences,
+      geofenceLogs: [],
+    };
+  };
+
+  const normalizeLoadedAssignment = (item: StoredCRAssignment | null | undefined): StoredCRAssignment | null => {
+    if (!item) return null;
+    return {
+      ...item,
+      canManageGeofence: item.canManageGeofence !== false,
     };
   };
 
@@ -238,9 +441,9 @@ export function createApp(options: CreateAppOptions = {}) {
           const savedBranch = parsed.assignments[branch];
           if (savedBranch && typeof savedBranch === 'object') {
             base.assignments[branch] = {
-              MAIN_CR: savedBranch.MAIN_CR ?? null,
-              CO_CR: savedBranch.CO_CR ?? null,
-              GIRL_CR: savedBranch.GIRL_CR ?? null,
+              MAIN_CR: normalizeLoadedAssignment(savedBranch.MAIN_CR),
+              CO_CR: normalizeLoadedAssignment(savedBranch.CO_CR),
+              GIRL_CR: normalizeLoadedAssignment(savedBranch.GIRL_CR),
             };
           }
         }
@@ -253,6 +456,60 @@ export function createApp(options: CreateAppOptions = {}) {
       }
       if (parsed.studentAttendance && typeof parsed.studentAttendance === 'object') {
         base.studentAttendance = parsed.studentAttendance;
+      }
+      if (parsed.studentAccounts && typeof parsed.studentAccounts === 'object') {
+        for (const [k, acct] of Object.entries(parsed.studentAccounts)) {
+          if (isSafeKey(k) && acct && typeof acct === 'object') {
+            base.studentAccounts[k] = acct;
+          }
+        }
+      }
+      if (parsed.otpChallenges && typeof parsed.otpChallenges === 'object') {
+        const nowMs = Date.now();
+        for (const [k, ch] of Object.entries(parsed.otpChallenges)) {
+          if (isSafeKey(k) && ch && typeof ch === 'object' && Number(ch.expiresAtMs || 0) > nowMs) {
+            base.otpChallenges[k] = ch;
+          }
+        }
+      }
+      if (typeof parsed.geofenceGlobalEnabled === 'boolean') {
+        base.geofenceGlobalEnabled = parsed.geofenceGlobalEnabled;
+      }
+      if (parsed.sectionGeofences && typeof parsed.sectionGeofences === 'object') {
+        for (const branch of allBranches) {
+          const savedCfg = parsed.sectionGeofences[branch];
+          if (savedCfg && typeof savedCfg === 'object') {
+            const defaultZones = buildSectionDefaultZones(branch);
+            const mergedZones: Record<string, GeofenceZone> = { ...defaultZones };
+            if (savedCfg.zones && typeof savedCfg.zones === 'object') {
+              for (const [zid, z] of Object.entries(savedCfg.zones)) {
+                if (!isSafeKey(zid) || !z || typeof z !== 'object') continue;
+                mergedZones[zid] = {
+                  id: zid,
+                  name: String(z.name || zid),
+                  desc: String(z.desc || ''),
+                  lat: typeof z.lat === 'number' && Number.isFinite(z.lat) ? z.lat : null,
+                  lng: typeof z.lng === 'number' && Number.isFinite(z.lng) ? z.lng : null,
+                  radius:
+                    typeof z.radius === 'number' && Number.isFinite(z.radius) ? z.radius : 40,
+                  isCustom: Boolean(z.isCustom ?? !defaultZones[zid]),
+                };
+              }
+            }
+            base.sectionGeofences[branch] = {
+              branch,
+              enabled: typeof savedCfg.enabled === 'boolean' ? savedCfg.enabled : true,
+              zones: mergedZones,
+              updatedAt: savedCfg.updatedAt ?? null,
+              updatedByRole: savedCfg.updatedByRole ?? null,
+              updatedById: savedCfg.updatedById ?? null,
+              updatedByName: savedCfg.updatedByName ?? null,
+            };
+          }
+        }
+      }
+      if (Array.isArray(parsed.geofenceLogs)) {
+        base.geofenceLogs = parsed.geofenceLogs.slice(0, 1000);
       }
     } catch {
       // Fallback to fresh store if corrupted
@@ -330,7 +587,7 @@ export function createApp(options: CreateAppOptions = {}) {
   const requireAdmin = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const session = readSession(req);
     if (!session || session.role !== 'admin') {
-      return res.status(403).json({ error: 'Only Admin can perform CR management actions.' });
+      return res.status(403).json({ error: 'Only Admin can perform this action.' });
     }
     req.session = session;
     return next();
@@ -338,8 +595,16 @@ export function createApp(options: CreateAppOptions = {}) {
 
   const requireCRSession = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     const session = readSession(req);
-    if (!session || session.role !== 'cr') {
+    if (!session) {
       return res.status(401).json({ error: 'CR authentication required.' });
+    }
+    if (session.role === 'student') {
+      return res.status(403).json({
+        error: 'Students do not have CR or geofence management permissions.',
+      });
+    }
+    if (session.role !== 'cr') {
+      return res.status(403).json({ error: 'CR authentication required.' });
     }
     const assignment = store.assignments[session.branch]?.[session.position];
     if (!assignment || assignment.roll !== session.roll || !assignment.active) {
@@ -362,6 +627,23 @@ export function createApp(options: CreateAppOptions = {}) {
       return res.status(403).json({
         error: 'Password change required on first CR login.',
         code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+    }
+    return next();
+  };
+
+  const requireCRGeofencePermission = (
+    req: AuthenticatedRequest,
+    res: Response,
+    next: NextFunction
+  ) => {
+    if (!req.activeCR) {
+      return res.status(401).json({ error: 'CR authentication required.' });
+    }
+    if (req.activeCR.canManageGeofence === false) {
+      return res.status(403).json({
+        error: 'Your geofence management permission has been revoked by Admin.',
+        code: 'GEOFENCE_PERMISSION_REVOKED',
       });
     }
     return next();
@@ -398,8 +680,54 @@ export function createApp(options: CreateAppOptions = {}) {
       gender: assignment.gender,
       position: assignment.position,
       active: assignment.active,
+      canManageGeofence: assignment.canManageGeofence !== false,
       mustChangePassword: assignment.mustChangePassword,
     };
+  };
+
+  const appendGeofenceLog = (entry: {
+    userId: string;
+    userName: string;
+    role: GeofenceActorRole;
+    branch: string;
+    action: GeofenceLogAction;
+    zoneId?: string;
+    zoneName?: string;
+    details: string;
+  }) => {
+    const logItem: GeofenceActivityLog = {
+      id: `GF-${crypto.randomUUID()}`,
+      userId: entry.userId,
+      userName: entry.userName,
+      role: entry.role,
+      branch: entry.branch,
+      action: entry.action,
+      zoneId: entry.zoneId,
+      zoneName: entry.zoneName,
+      details: entry.details,
+      timestamp: new Date().toISOString(),
+      acknowledgedByAdmin: entry.role === 'admin',
+    };
+    store.geofenceLogs.unshift(logItem);
+    if (store.geofenceLogs.length > 1000) {
+      store.geofenceLogs.length = 1000;
+    }
+    return logItem;
+  };
+
+  const getSectionGeofence = (branch: string): SectionGeofenceConfig => {
+    if (!store.sectionGeofences[branch]) {
+      store.sectionGeofences[branch] = {
+        branch,
+        enabled: true,
+        zones: buildSectionDefaultZones(branch),
+        updatedAt: null,
+        updatedByRole: null,
+        updatedById: null,
+        updatedByName: null,
+      };
+    }
+    return store.sectionGeofences[branch];
   };
 
   // ==================== ADMIN AUTH & CR MANAGEMENT ====================
@@ -528,6 +856,7 @@ export function createApp(options: CreateAppOptions = {}) {
       passwordHash: hashPassword(getInitialCRPassword()),
       mustChangePassword: true,
       active: true,
+      canManageGeofence: true,
       assignedAt: nowIso,
       updatedAt: nowIso,
     };
@@ -571,6 +900,72 @@ export function createApp(options: CreateAppOptions = {}) {
     });
   });
 
+  app.patch('/api/admin/cr/geofence-permission', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || '').trim();
+    const position = String(req.body?.position || '').trim() as CRPosition;
+    const canManageGeofence = Boolean(req.body?.canManageGeofence);
+
+    if (!allBranches.includes(branch) || !CR_POSITIONS.includes(position)) {
+      return res.status(400).json({ error: 'Invalid branch or CR position.' });
+    }
+
+    const current = store.assignments[branch]?.[position];
+    if (!current) {
+      return res.status(404).json({ error: 'No CR is currently assigned to this position.' });
+    }
+
+    current.canManageGeofence = canManageGeofence;
+    current.updatedAt = new Date().toISOString();
+    appendGeofenceLog({
+      userId: 'admin',
+      userName: 'Admin',
+      role: 'admin',
+      branch,
+      action: 'CR_PERMISSION_CHANGED',
+      details: `${canManageGeofence ? 'Granted' : 'Revoked'} geofence management permission for ${current.fullName} (${current.roll}, ${position}).`,
+    });
+    saveStore();
+
+    return res.json({
+      branch,
+      slots: toPublicSlots(store.assignments[branch]),
+    });
+  });
+
+  app.post('/api/admin/cr/reset-password', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || '').trim();
+    const position = String(req.body?.position || '').trim() as CRPosition;
+
+    if (!allBranches.includes(branch) || !CR_POSITIONS.includes(position)) {
+      return res.status(400).json({ error: 'Invalid branch or CR position.' });
+    }
+
+    const current = store.assignments[branch]?.[position];
+    if (!current) {
+      return res.status(404).json({ error: 'No CR is currently assigned to this position.' });
+    }
+
+    current.passwordHash = hashPassword(getInitialCRPassword());
+    current.mustChangePassword = true;
+    current.updatedAt = new Date().toISOString();
+    revokeCRSessions(branch, position, current.roll);
+    appendGeofenceLog({
+      userId: 'admin',
+      userName: 'Admin',
+      role: 'admin',
+      branch,
+      action: 'CR_PASSWORD_RESET',
+      details: `Reset CR password to initial temporary credentials for ${current.fullName} (${current.roll}, ${position}).`,
+    });
+    saveStore();
+
+    return res.json({
+      ok: true,
+      branch,
+      slots: toPublicSlots(store.assignments[branch]),
+    });
+  });
+
   app.delete('/api/admin/cr', requireAdmin, (req, res) => {
     const branch = String(req.body?.branch || req.query?.branch || '').trim();
     const position = String(req.body?.position || req.query?.position || '').trim() as CRPosition;
@@ -592,6 +987,175 @@ export function createApp(options: CreateAppOptions = {}) {
       branch,
       slots: toPublicSlots(store.assignments[branch]),
     });
+  });
+
+  // ==================== ADMIN GEOFENCE MANAGEMENT & ACTIVITY LOGS ====================
+
+  app.get('/api/admin/geofences', requireAdmin, (_req, res) => {
+    const sections: Record<string, SectionGeofenceConfig> = {};
+    for (const branch of allBranches) {
+      sections[branch] = getSectionGeofence(branch);
+    }
+    const unreadCrNotifications = store.geofenceLogs.filter(
+      (log) => log.role !== 'admin' && !log.acknowledgedByAdmin
+    ).length;
+    return res.json({
+      globalEnabled: store.geofenceGlobalEnabled,
+      sections,
+      logs: store.geofenceLogs,
+      unreadCrNotifications,
+    });
+  });
+
+  app.patch('/api/admin/geofences/global', requireAdmin, (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ error: 'Boolean "enabled" flag is required.' });
+    }
+    store.geofenceGlobalEnabled = req.body.enabled;
+    appendGeofenceLog({
+      userId: 'admin',
+      userName: 'Admin',
+      role: 'admin',
+      branch: 'ALL SECTIONS',
+      action: 'GLOBAL_TOGGLE',
+      details: `Global geofencing ${store.geofenceGlobalEnabled ? 'enabled' : 'disabled'} by Admin.`,
+    });
+    saveStore();
+    return res.json({ globalEnabled: store.geofenceGlobalEnabled });
+  });
+
+  app.patch('/api/admin/geofences/section/status', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || '').trim();
+    if (!allBranches.includes(branch)) {
+      return res.status(400).json({ error: 'Unknown branch or section.' });
+    }
+    if (typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ error: 'Boolean "enabled" flag is required.' });
+    }
+    const cfg = getSectionGeofence(branch);
+    cfg.enabled = req.body.enabled;
+    cfg.updatedAt = new Date().toISOString();
+    cfg.updatedByRole = 'admin';
+    cfg.updatedById = 'admin';
+    cfg.updatedByName = 'Admin';
+    appendGeofenceLog({
+      userId: 'admin',
+      userName: 'Admin',
+      role: 'admin',
+      branch,
+      action: 'SECTION_TOGGLE',
+      details: `Section geofencing ${cfg.enabled ? 'enabled' : 'disabled'} by Admin override.`,
+    });
+    saveStore();
+    return res.json({ section: cfg });
+  });
+
+  app.put('/api/admin/geofences/section/zone', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || '').trim();
+    if (!allBranches.includes(branch)) {
+      return res.status(400).json({ error: 'Unknown branch or section.' });
+    }
+    const cfg = getSectionGeofence(branch);
+    const rawZoneId = String(req.body?.zoneId || '').trim();
+    const zoneId = rawZoneId || `CUSTOM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    if (!isSafeKey(zoneId) || zoneId.length > 80) {
+      return res.status(400).json({ error: 'Invalid geofence zone ID.' });
+    }
+
+    const existing = cfg.zones[zoneId];
+    const name = String(req.body?.name ?? existing?.name ?? '').trim();
+    const desc = String(req.body?.desc ?? existing?.desc ?? 'Custom geofence zone').trim();
+    if (!name || name.length > 100) {
+      return res.status(400).json({ error: 'Zone name is required (max 100 characters).' });
+    }
+    if (desc.length > 240) {
+      return res.status(400).json({ error: 'Zone description exceeds 240 characters.' });
+    }
+
+    const coordCheck = validateGeofenceZoneInput({
+      lat: req.body?.lat,
+      lng: req.body?.lng,
+      radius: req.body?.radius ?? existing?.radius ?? 40,
+    });
+    if (!coordCheck.ok) {
+      return res.status(400).json({ error: coordCheck.error });
+    }
+
+    const isCreate = !existing;
+    cfg.zones[zoneId] = {
+      id: zoneId,
+      name,
+      desc,
+      lat: coordCheck.lat,
+      lng: coordCheck.lng,
+      radius: coordCheck.radius,
+      isCustom: existing ? existing.isCustom : true,
+    };
+    cfg.updatedAt = new Date().toISOString();
+    cfg.updatedByRole = 'admin';
+    cfg.updatedById = 'admin';
+    cfg.updatedByName = 'Admin';
+
+    appendGeofenceLog({
+      userId: 'admin',
+      userName: 'Admin',
+      role: 'admin',
+      branch,
+      action: isCreate ? 'ZONE_CREATE' : 'ZONE_UPDATE',
+      zoneId,
+      zoneName: name,
+      details: `${isCreate ? 'Created' : 'Overrode'} zone "${name}" (lat: ${coordCheck.lat ?? 'unset'}, lng: ${coordCheck.lng ?? 'unset'}, radius: ${coordCheck.radius}m).`,
+    });
+    saveStore();
+    return res.json({ section: cfg, zone: cfg.zones[zoneId] });
+  });
+
+  app.delete('/api/admin/geofences/section/zone', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || req.query?.branch || '').trim();
+    const zoneId = String(req.body?.zoneId || req.query?.zoneId || '').trim();
+    if (!allBranches.includes(branch) || !isSafeKey(zoneId)) {
+      return res.status(400).json({ error: 'Invalid branch or zone ID.' });
+    }
+    const cfg = getSectionGeofence(branch);
+    const target = cfg.zones[zoneId];
+    if (!target) {
+      return res.status(404).json({ error: 'Geofence zone not found.' });
+    }
+
+    let actionDetail = '';
+    if (target.isCustom) {
+      delete cfg.zones[zoneId];
+      actionDetail = `Deleted custom zone "${target.name}".`;
+    } else {
+      cfg.zones[zoneId] = { ...target, lat: null, lng: null };
+      actionDetail = `Cleared GPS coordinates for timetable zone "${target.name}".`;
+    }
+
+    cfg.updatedAt = new Date().toISOString();
+    cfg.updatedByRole = 'admin';
+    cfg.updatedById = 'admin';
+    cfg.updatedByName = 'Admin';
+
+    appendGeofenceLog({
+      userId: 'admin',
+      userName: 'Admin',
+      role: 'admin',
+      branch,
+      action: 'ZONE_DELETE',
+      zoneId,
+      zoneName: target.name,
+      details: actionDetail,
+    });
+    saveStore();
+    return res.json({ section: cfg });
+  });
+
+  app.post('/api/admin/geofences/logs/acknowledge', requireAdmin, (_req, res) => {
+    for (const log of store.geofenceLogs) {
+      log.acknowledgedByAdmin = true;
+    }
+    saveStore();
+    return res.json({ ok: true, unreadCrNotifications: 0 });
   });
 
   // ==================== CR LOGIN, PASSWORD CHANGE & SECTION PORTAL ====================
@@ -899,23 +1463,579 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   );
 
-  // ==================== STUDENT SECTION FEED, VOTING & ATTENDANCE SYNC ====================
+  // ==================== CR GEOFENCE MANAGEMENT (SECTION-RESTRICTED) ====================
 
-  app.post('/api/student/session', (req, res) => {
-    const roll = String(req.body?.roll || '').trim().toLowerCase();
+  app.get(
+    '/api/cr/geofences',
+    requireCRSession,
+    requireCRPasswordChanged,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const requestedBranch = req.query.branch ? String(req.query.branch) : cr.branch;
+      if (!canCRAccessSection(cr.branch, requestedBranch)) {
+        return res.status(403).json({ error: 'Section-level authorization denied.' });
+      }
+      const config = getSectionGeofence(cr.branch);
+      const logs = store.geofenceLogs.filter((l) => l.branch === cr.branch);
+      return res.json({
+        branch: cr.branch,
+        globalEnabled: store.geofenceGlobalEnabled,
+        canManageGeofence: cr.canManageGeofence !== false,
+        config,
+        logs,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/cr/geofences/status',
+    requireCRSession,
+    requireCRPasswordChanged,
+    requireCRGeofencePermission,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const requestedBranch = req.body?.branch ? String(req.body.branch) : cr.branch;
+      if (!canCRAccessSection(cr.branch, requestedBranch)) {
+        return res
+          .status(403)
+          .json({ error: 'Cannot modify geofencing outside your assigned section.' });
+      }
+      if (typeof req.body?.enabled !== 'boolean') {
+        return res.status(400).json({ error: 'Boolean "enabled" flag is required.' });
+      }
+      const cfg = getSectionGeofence(cr.branch);
+      cfg.enabled = req.body.enabled;
+      cfg.updatedAt = new Date().toISOString();
+      cfg.updatedByRole = cr.position;
+      cfg.updatedById = cr.roll;
+      cfg.updatedByName = cr.fullName;
+
+      appendGeofenceLog({
+        userId: cr.roll,
+        userName: cr.fullName,
+        role: cr.position,
+        branch: cr.branch,
+        action: 'SECTION_TOGGLE',
+        details: `Section geofencing ${cfg.enabled ? 'enabled' : 'disabled'} by ${cr.fullName} (${cr.position}).`,
+      });
+      saveStore();
+      return res.json({ config: cfg });
+    }
+  );
+
+  app.put(
+    '/api/cr/geofences/zone',
+    requireCRSession,
+    requireCRPasswordChanged,
+    requireCRGeofencePermission,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const requestedBranch = req.body?.branch ? String(req.body.branch) : cr.branch;
+      if (!canCRAccessSection(cr.branch, requestedBranch)) {
+        return res
+          .status(403)
+          .json({ error: 'Cannot modify geofences outside your assigned section.' });
+      }
+      const cfg = getSectionGeofence(cr.branch);
+      const rawZoneId = String(req.body?.zoneId || '').trim();
+      const zoneId = rawZoneId || `CUSTOM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      if (!isSafeKey(zoneId) || zoneId.length > 80) {
+        return res.status(400).json({ error: 'Invalid geofence zone ID.' });
+      }
+
+      const existing = cfg.zones[zoneId];
+      const name = String(req.body?.name ?? existing?.name ?? '').trim();
+      const desc = String(req.body?.desc ?? existing?.desc ?? 'Section geofence zone').trim();
+      if (!name || name.length > 100) {
+        return res.status(400).json({ error: 'Zone name is required (max 100 characters).' });
+      }
+      if (desc.length > 240) {
+        return res.status(400).json({ error: 'Zone description exceeds 240 characters.' });
+      }
+
+      const coordCheck = validateGeofenceZoneInput({
+        lat: req.body?.lat,
+        lng: req.body?.lng,
+        radius: req.body?.radius ?? existing?.radius ?? 40,
+      });
+      if (!coordCheck.ok) {
+        return res.status(400).json({ error: coordCheck.error });
+      }
+
+      const isCreate = !existing;
+      cfg.zones[zoneId] = {
+        id: zoneId,
+        name,
+        desc,
+        lat: coordCheck.lat,
+        lng: coordCheck.lng,
+        radius: coordCheck.radius,
+        isCustom: existing ? existing.isCustom : true,
+      };
+      cfg.updatedAt = new Date().toISOString();
+      cfg.updatedByRole = cr.position;
+      cfg.updatedById = cr.roll;
+      cfg.updatedByName = cr.fullName;
+
+      appendGeofenceLog({
+        userId: cr.roll,
+        userName: cr.fullName,
+        role: cr.position,
+        branch: cr.branch,
+        action: isCreate ? 'ZONE_CREATE' : 'ZONE_UPDATE',
+        zoneId,
+        zoneName: name,
+        details: `${isCreate ? 'Created' : 'Updated'} zone "${name}" (lat: ${coordCheck.lat ?? 'unset'}, lng: ${coordCheck.lng ?? 'unset'}, radius: ${coordCheck.radius}m).`,
+      });
+      saveStore();
+      return res.json({ config: cfg, zone: cfg.zones[zoneId] });
+    }
+  );
+
+  app.post(
+    '/api/cr/geofences/calibrate-all',
+    requireCRSession,
+    requireCRPasswordChanged,
+    requireCRGeofencePermission,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const requestedBranch = req.body?.branch ? String(req.body.branch) : cr.branch;
+      if (!canCRAccessSection(cr.branch, requestedBranch)) {
+        return res
+          .status(403)
+          .json({ error: 'Cannot modify geofences outside your assigned section.' });
+      }
+      const coordCheck = validateGeofenceZoneInput({
+        lat: req.body?.lat,
+        lng: req.body?.lng,
+        radius: req.body?.radius ?? 40,
+      });
+      if (!coordCheck.ok || coordCheck.lat === null || coordCheck.lng === null) {
+        return res.status(400).json({ error: 'Valid latitude and longitude are required.' });
+      }
+
+      const cfg = getSectionGeofence(cr.branch);
+      for (const [zid, z] of Object.entries(cfg.zones)) {
+        cfg.zones[zid] = {
+          ...z,
+          lat: coordCheck.lat,
+          lng: coordCheck.lng,
+          radius: req.body?.radius !== undefined ? coordCheck.radius : z.radius,
+        };
+      }
+      cfg.updatedAt = new Date().toISOString();
+      cfg.updatedByRole = cr.position;
+      cfg.updatedById = cr.roll;
+      cfg.updatedByName = cr.fullName;
+
+      appendGeofenceLog({
+        userId: cr.roll,
+        userName: cr.fullName,
+        role: cr.position,
+        branch: cr.branch,
+        action: 'CALIBRATE_ALL',
+        details: `Calibrated all ${Object.keys(cfg.zones).length} section zones to (${coordCheck.lat}, ${coordCheck.lng}).`,
+      });
+      saveStore();
+      return res.json({ config: cfg });
+    }
+  );
+
+  app.delete(
+    '/api/cr/geofences/zone',
+    requireCRSession,
+    requireCRPasswordChanged,
+    requireCRGeofencePermission,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const requestedBranch = String(req.body?.branch || req.query?.branch || cr.branch).trim();
+      const zoneId = String(req.body?.zoneId || req.query?.zoneId || '').trim();
+      if (!canCRAccessSection(cr.branch, requestedBranch)) {
+        return res
+          .status(403)
+          .json({ error: 'Cannot delete geofences outside your assigned section.' });
+      }
+      if (!isSafeKey(zoneId)) {
+        return res.status(400).json({ error: 'Invalid zone ID.' });
+      }
+      const cfg = getSectionGeofence(cr.branch);
+      const target = cfg.zones[zoneId];
+      if (!target) {
+        return res.status(404).json({ error: 'Geofence zone not found.' });
+      }
+
+      let actionDetail = '';
+      if (target.isCustom) {
+        delete cfg.zones[zoneId];
+        actionDetail = `Deleted custom zone "${target.name}".`;
+      } else {
+        cfg.zones[zoneId] = { ...target, lat: null, lng: null };
+        actionDetail = `Cleared GPS coordinates for timetable zone "${target.name}".`;
+      }
+
+      cfg.updatedAt = new Date().toISOString();
+      cfg.updatedByRole = cr.position;
+      cfg.updatedById = cr.roll;
+      cfg.updatedByName = cr.fullName;
+
+      appendGeofenceLog({
+        userId: cr.roll,
+        userName: cr.fullName,
+        role: cr.position,
+        branch: cr.branch,
+        action: 'ZONE_DELETE',
+        zoneId,
+        zoneName: target.name,
+        details: actionDetail,
+      });
+      saveStore();
+      return res.json({ config: cfg });
+    }
+  );
+
+  // ==================== STUDENT ROLL EMAIL OTP AUTHENTICATION ====================
+
+  app.get('/api/auth/student/lookup', (req, res) => {
+    const roll = String(req.query.roll || '').trim().toLowerCase();
+    if (!roll || !isSafeKey(roll)) {
+      return res.status(400).json({ error: 'Valid university roll number is required.' });
+    }
     const student = STUDENT_DATABASE[roll];
     if (!student) {
-      return res.status(404).json({ error: 'Student roll number not found.' });
+      return res.status(404).json({
+        error: 'Roll number not found in registered MMMUT student database. Unregistered students cannot log in.',
+      });
     }
+    const email = getStudentCollegeEmail(roll);
+    const section = student.section || extractSectionFromBranch(student.branch);
+    return res.json({
+      roll,
+      fullName: student.fullName,
+      branch: student.branch,
+      section,
+      batch: student.batch,
+      gender: student.gender,
+      email,
+      accountBound: Boolean(store.studentAccounts[roll]),
+    });
+  });
+
+  const handleSendOtp = async (req: Request, res: Response) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    if (!roll || !isSafeKey(roll) || !/^[a-z0-9_-]{4,32}$/.test(roll)) {
+      return res.status(400).json({ error: 'Valid university roll number is required.' });
+    }
+    const student = STUDENT_DATABASE[roll];
+    if (!student) {
+      return res.status(404).json({
+        error: 'Roll number is not registered in the verified student database.',
+      });
+    }
+
+    const expectedEmail = getStudentCollegeEmail(roll);
+    if (req.body?.email && String(req.body.email).trim().toLowerCase() !== expectedEmail) {
+      return res.status(400).json({
+        error: 'College email is fixed to rollnumber@mmmut.ac.in and cannot be modified.',
+      });
+    }
+
+    const nowMs = Date.now();
+    const existing = store.otpChallenges[roll];
+    let recentSends: number[] = [];
+
+    if (existing) {
+      if (nowMs - existing.lastSentAtMs < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.ceil(
+          (OTP_RESEND_COOLDOWN_MS - (nowMs - existing.lastSentAtMs)) / 1000
+        );
+        return res.status(429).json({
+          error: `Please wait ${retryAfterSeconds}s before resending OTP.`,
+          retryAfterSeconds,
+          code: 'OTP_RESEND_COOLDOWN',
+        });
+      }
+      recentSends = (existing.sendTimestamps || []).filter(
+        (ts) => nowMs - ts < OTP_RATE_WINDOW_MS
+      );
+      if (recentSends.length >= OTP_MAX_SENDS_PER_WINDOW) {
+        return res.status(429).json({
+          error: 'OTP resend limit reached. Please wait 15 minutes before trying again.',
+          code: 'OTP_RATE_LIMIT',
+        });
+      }
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const expiresInSeconds = OTP_TTL_MS / 1000;
+
+    try {
+      const dispatcher = options.sendOtpEmail || sendOtpViaConfiguredProvider;
+      await dispatcher({
+        roll,
+        email: expectedEmail,
+        otp,
+        expiresInSeconds,
+      });
+    } catch (err) {
+      if (err instanceof EmailServiceNotConfiguredError) {
+        return res.status(503).json({
+          error: err.message,
+          code: 'EMAIL_SERVICE_UNCONFIGURED',
+        });
+      }
+      return res.status(502).json({
+        error: 'Failed to send verification OTP email. Please check email service settings.',
+      });
+    }
+
+    store.otpChallenges[roll] = {
+      roll,
+      email: expectedEmail,
+      otpHash: hashPassword(otp),
+      expiresAtMs: nowMs + OTP_TTL_MS,
+      lastSentAtMs: nowMs,
+      sendTimestamps: [...recentSends, nowMs],
+      attempts: 0,
+    };
+    saveStore();
+
+    return res.json({
+      ok: true,
+      roll,
+      email: expectedEmail,
+      expiresInSeconds,
+      resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
+    });
+  };
+
+  app.post('/api/auth/otp/send', handleSendOtp);
+  app.post('/api/auth/otp/resend', handleSendOtp);
+
+  app.post('/api/auth/otp/verify', (req, res) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const otp = String(req.body?.otp || '').trim();
+    const firebaseUid = req.body?.firebaseUid ? String(req.body.firebaseUid).trim() : null;
+
+    if (!roll || !isSafeKey(roll)) {
+      return res.status(400).json({ error: 'Valid roll number is required.' });
+    }
+    const student = STUDENT_DATABASE[roll];
+    if (!student) {
+      return res.status(404).json({
+        error: 'Roll number is not registered in the verified student database.',
+      });
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ error: 'Enter the 6-digit OTP sent to your college email.' });
+    }
+
+    const challenge = store.otpChallenges[roll];
+    if (!challenge) {
+      return res.status(400).json({ error: 'No active OTP found. Request a new 6-digit OTP.' });
+    }
+
+    const nowMs = Date.now();
+    if (nowMs > challenge.expiresAtMs) {
+      delete store.otpChallenges[roll];
+      saveStore();
+      return res.status(400).json({
+        error: 'Your OTP has expired. Please request a new code.',
+        code: 'OTP_EXPIRED',
+      });
+    }
+
+    if (challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
+      delete store.otpChallenges[roll];
+      saveStore();
+      return res.status(429).json({
+        error: 'Too many incorrect OTP attempts. Please request a fresh OTP.',
+        code: 'OTP_ATTEMPTS_EXCEEDED',
+      });
+    }
+
+    if (!verifyPassword(otp, challenge.otpHash)) {
+      challenge.attempts += 1;
+      saveStore();
+      return res.status(401).json({ error: 'Incorrect 6-digit OTP. Please try again.' });
+    }
+
+    // One roll number must belong to at most one bound Firebase account when linked
+    const existingAcct = store.studentAccounts[roll];
+    if (
+      existingAcct &&
+      firebaseUid &&
+      existingAcct.firebaseUid &&
+      existingAcct.firebaseUid !== firebaseUid
+    ) {
+      return res.status(409).json({
+        error: 'This roll number is already associated with another student account.',
+      });
+    }
+    if (firebaseUid) {
+      const boundElsewhere = Object.values(store.studentAccounts).find(
+        (acct) => acct.roll !== roll && acct.firebaseUid === firebaseUid
+      );
+      if (boundElsewhere) {
+        return res.status(409).json({
+          error: `This Firebase account is already bound to roll number ${boundElsewhere.roll}.`,
+        });
+      }
+    }
+
+    delete store.otpChallenges[roll];
+    const nowIso = new Date().toISOString();
+    const email = getStudentCollegeEmail(roll);
+    const section = student.section || extractSectionFromBranch(student.branch);
+
+    store.studentAccounts[roll] = {
+      roll,
+      email,
+      branch: student.branch,
+      section,
+      fullName: student.fullName,
+      firebaseUid: firebaseUid ?? existingAcct?.firebaseUid ?? null,
+      createdAt: existingAcct?.createdAt || nowIso,
+      lastLoginAt: nowIso,
+    };
+    saveStore();
+
     const token = issueToken({
       role: 'student',
       roll,
       branch: student.branch,
     });
+
     return res.json({
       token,
-      roll,
-      branch: student.branch,
+      student: {
+        username: roll,
+        fullName: student.fullName,
+        branch: student.branch,
+        section,
+        batch: student.batch,
+        gender: student.gender,
+        email,
+      },
+    });
+  });
+
+  app.post('/api/auth/student/firebase-link', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const firebaseUid = String(req.body?.firebaseUid || '').trim();
+    if (!firebaseUid) {
+      return res.status(400).json({ error: 'Firebase UID is required.' });
+    }
+    const existing = store.studentAccounts[session.roll];
+    if (existing?.firebaseUid && existing.firebaseUid !== firebaseUid) {
+      return res.status(409).json({
+        error: 'This roll number is already associated with another student account.',
+      });
+    }
+    const conflict = Object.values(store.studentAccounts).find(
+      (acct) => acct.roll !== session.roll && acct.firebaseUid === firebaseUid
+    );
+    if (conflict) {
+      return res.status(409).json({
+        error: `This Firebase account is already bound to roll number ${conflict.roll}.`,
+      });
+    }
+
+    const student = STUDENT_DATABASE[session.roll];
+    const nowIso = new Date().toISOString();
+    store.studentAccounts[session.roll] = {
+      roll: session.roll,
+      email: getStudentCollegeEmail(session.roll),
+      branch: session.branch,
+      section: student?.section || extractSectionFromBranch(session.branch),
+      fullName: student?.fullName || session.roll,
+      firebaseUid,
+      createdAt: existing?.createdAt || nowIso,
+      lastLoginAt: nowIso,
+    };
+    saveStore();
+    return res.json({ ok: true, roll: session.roll, firebaseUid });
+  });
+
+  // ==================== STUDENT SECTION FEED, VOTING, VERIFICATION & SYNC ====================
+
+  app.post('/api/student/session', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const requestedRoll = String(req.body?.roll || session.roll).trim().toLowerCase();
+    if (requestedRoll !== session.roll) {
+      return res.status(403).json({ error: 'Cannot mint a session for another student.' });
+    }
+    return res.json({
+      token: getBearerToken(req),
+      roll: session.roll,
+      branch: session.branch,
+    });
+  });
+
+  app.get('/api/student/geofence', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const cfg = getSectionGeofence(session.branch);
+    return res.json({
+      branch: session.branch,
+      globalEnabled: store.geofenceGlobalEnabled,
+      sectionEnabled: cfg.enabled,
+      effectiveEnabled: store.geofenceGlobalEnabled && cfg.enabled,
+      zones: cfg.zones,
+      updatedAt: cfg.updatedAt,
+    });
+  });
+
+  app.all('/api/student/geofence*', (_req, res) => {
+    return res.status(403).json({
+      error: 'Students do not have permission to create, edit, enable, or delete geofences.',
+    });
+  });
+
+  app.post('/api/student/verify-location', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+    const zoneId = req.body?.zoneId ? String(req.body.zoneId).trim() : null;
+
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return res.status(400).json({ error: 'Valid device latitude and longitude are required.' });
+    }
+
+    const cfg = getSectionGeofence(session.branch);
+    const effectiveEnabled = store.geofenceGlobalEnabled && cfg.enabled;
+    const targetZones = zoneId
+      ? cfg.zones[zoneId] && isSafeKey(zoneId)
+        ? [cfg.zones[zoneId]]
+        : []
+      : Object.values(cfg.zones);
+
+    const results = targetZones.map((zone) => {
+      if (zone.lat === null || zone.lng === null) {
+        return {
+          zoneId: zone.id,
+          zoneName: zone.name,
+          calibrated: false,
+          inside: false,
+          distance: null,
+          radius: zone.radius,
+        };
+      }
+      const distance = haversineMeters(lat, lng, zone.lat, zone.lng);
+      return {
+        zoneId: zone.id,
+        zoneName: zone.name,
+        calibrated: true,
+        inside: effectiveEnabled && distance <= zone.radius,
+        distance,
+        radius: zone.radius,
+      };
+    });
+
+    return res.json({
+      branch: session.branch,
+      globalEnabled: store.geofenceGlobalEnabled,
+      sectionEnabled: cfg.enabled,
+      effectiveEnabled,
+      results,
     });
   });
 

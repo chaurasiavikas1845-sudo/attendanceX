@@ -22,6 +22,7 @@ interface SectionTabProps {
   user: StudentProfile;
   studentToken: string | null;
   onEnsureStudentSession: () => Promise<string | null>;
+  onGeofencesUpdated?: () => void;
   onNotify: (message: string, type?: 'success' | 'danger' | 'info') => void;
 }
 
@@ -31,6 +32,7 @@ export function SectionTab({
   user,
   studentToken,
   onEnsureStudentSession,
+  onGeofencesUpdated,
   onNotify,
 }: SectionTabProps) {
   const [mode, setMode] = useState<SectionViewMode>('feed');
@@ -81,10 +83,12 @@ export function SectionTab({
     return (
       <CRPortalPanel
         defaultRoll={user.username}
+        lockedRoll={user.username}
         onNotify={onNotify}
         onBack={() => setMode('feed')}
         backLabel="Back to Section Hub"
         onSectionFeedUpdated={loadFeed}
+        onGeofencesUpdated={onGeofencesUpdated}
       />
     );
   }
@@ -97,23 +101,23 @@ export function SectionTab({
         onBack={() => setMode('feed')}
         backLabel="Back to Section Hub"
         onRosterUpdated={loadFeed}
+        onGeofencesUpdated={onGeofencesUpdated}
       />
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Header Banner + Role Entry Buttons */}
-      <section aria-label="Section representatives and portals" className="ios-card p-6 sm:p-7 space-y-5">
+      {/* Top CR (Class Representative) Section + Assigned CR Information */}
+      <section aria-label="CR Class Representative section and portals" className="ios-card p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <h2 className="font-ios-display text-2xl text-[var(--text)]">
-              <span className="font-bold">Section</span>{' '}
-              <span className="font-light text-[var(--muted)]">{user.branch}</span>
+              <span className="font-bold">CR</span>{' '}
+              <span className="font-light text-[var(--muted)]">(Class Representative) · {user.branch}</span>
             </h2>
             <p className="text-xs text-[var(--muted)]">
-              View your section’s Main CR, Co-CR, and Girl CR, vote in polls, and read
-              announcements.
+              Assigned CR information, section polls, announcements, and CR-only classroom &amp; lab geofence management.
             </p>
           </div>
 
@@ -134,7 +138,7 @@ export function SectionTab({
               className="ios-btn ios-btn-charcoal px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Users className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>CR Portal</span>
+              <span>CR Geofence &amp; Portal</span>
             </button>
 
             <button
@@ -148,7 +152,7 @@ export function SectionTab({
           </div>
         </div>
 
-        {/* 3 CR Positions Grid */}
+        {/* Assigned CR Information Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           {CR_POSITIONS.map((pos) => {
             const slot = roster[pos];
@@ -174,7 +178,14 @@ export function SectionTab({
                   <>
                     <div className="text-sm font-semibold text-[var(--text)]">{slot.fullName}</div>
                     <div className="text-xs font-mono-tabular text-[var(--muted)]">
-                      Roll {slot.roll}
+                      Roll {slot.roll} · {slot.roll}@mmmut.ac.in
+                    </div>
+                    <div
+                      className={`text-[11px] font-medium ${
+                        slot.canManageGeofence ? 'text-[var(--safe)]' : 'text-[var(--warn)]'
+                      }`}
+                    >
+                      Geofence Control: {slot.canManageGeofence ? 'Authorized' : 'Revoked'}
                     </div>
                   </>
                 ) : (

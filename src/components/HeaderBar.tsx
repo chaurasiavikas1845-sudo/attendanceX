@@ -1,7 +1,7 @@
 import {
   CalendarX2,
-  Code2,
   FileSpreadsheet,
+  Info,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -22,8 +22,8 @@ const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof Lay
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
   { id: 'holidays', label: 'Holidays', shortLabel: 'Holidays', icon: CalendarX2 },
   { id: 'zones', label: 'GPS Zones', shortLabel: 'Zones', icon: MapPin },
-  { id: 'section', label: 'Section', shortLabel: 'Section', icon: Users },
-  { id: 'developer', label: 'Developer', shortLabel: 'Developer', icon: Code2 },
+  { id: 'section', label: 'CR Section', shortLabel: 'CR', icon: Users },
+  { id: 'about', label: 'About Us', shortLabel: 'About', icon: Info },
   { id: 'history', label: 'Logs & Backup', shortLabel: 'Logs', icon: FileSpreadsheet },
 ];
 

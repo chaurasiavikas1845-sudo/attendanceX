@@ -1,0 +1,365 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'chaurasia.vikas1845@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isActiveSectionCRForBranch(branchId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/crRosters/$(branchId)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId == branchId &&
+        (
+          (
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.mainCrRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.mainCrActive == true &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.mainCrCanGeofence == true
+          ) ||
+          (
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.coCrRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.coCrActive == true &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.coCrCanGeofence == true
+          ) ||
+          (
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.girlCrRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.girlCrActive == true &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.girlCrCanGeofence == true
+          )
+        );
+    }
+
+    // 3. Entity validation blueprints
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'roll', 'email', 'fullName', 'branch', 'section', 'branchId', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'roll', 'email', 'fullName', 'branch', 'section', 'branchId', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.section is string && data.section.size() >= 2 && data.section.size() <= 40 &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.role in ['student', 'MAIN_CR', 'CO_CR', 'GIRL_CR', 'admin'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentRecord(data) {
+      return data.keys().hasAll(['roll', 'email', 'fullName', 'branch', 'section', 'batch', 'boundUid', 'updatedAt']) &&
+        data.keys().hasOnly(['roll', 'email', 'fullName', 'branch', 'section', 'batch', 'boundUid', 'updatedAt']) &&
+        data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 10 && data.email.size() <= 80 &&
+        data.email == data.roll + '@mmmut.ac.in' &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.section is string && data.section.size() >= 2 && data.section.size() <= 40 &&
+        data.batch in ['P1/T1', 'P2/T2'] &&
+        isValidId(data.boundUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceLedger(data) {
+      return data.keys().hasAll(['roll', 'ownerUid', 'branch', 'attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt']) &&
+        data.keys().hasOnly(['roll', 'ownerUid', 'branch', 'attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt']) &&
+        data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidId(data.ownerUid) &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.attendedCredits is number && data.attendedCredits >= 0 &&
+        data.conductedCredits is number && data.conductedCredits >= 0 &&
+        data.logsCount is number && data.logsCount >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCRRoster(data) {
+      return data.keys().hasAll([
+          'branchId', 'branch',
+          'mainCrRoll', 'mainCrName', 'mainCrActive', 'mainCrCanGeofence',
+          'coCrRoll', 'coCrName', 'coCrActive', 'coCrCanGeofence',
+          'girlCrRoll', 'girlCrName', 'girlCrActive', 'girlCrCanGeofence',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'branchId', 'branch',
+          'mainCrRoll', 'mainCrName', 'mainCrActive', 'mainCrCanGeofence',
+          'coCrRoll', 'coCrName', 'coCrActive', 'coCrCanGeofence',
+          'girlCrRoll', 'girlCrName', 'girlCrActive', 'girlCrCanGeofence',
+          'updatedAt'
+        ]) &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.mainCrRoll is string && data.mainCrRoll.size() <= 32 &&
+        data.mainCrName is string && data.mainCrName.size() <= 120 &&
+        data.mainCrActive is bool && data.mainCrCanGeofence is bool &&
+        data.coCrRoll is string && data.coCrRoll.size() <= 32 &&
+        data.coCrName is string && data.coCrName.size() <= 120 &&
+        data.coCrActive is bool && data.coCrCanGeofence is bool &&
+        data.girlCrRoll is string && data.girlCrRoll.size() <= 32 &&
+        data.girlCrName is string && data.girlCrName.size() <= 120 &&
+        data.girlCrActive is bool && data.girlCrCanGeofence is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSectionGeofence(data) {
+      return data.keys().hasAll(['branchId', 'branch', 'enabled', 'globalEnabled', 'zoneCount', 'updatedByRole', 'updatedById', 'updatedAt']) &&
+        data.keys().hasOnly(['branchId', 'branch', 'enabled', 'globalEnabled', 'zoneCount', 'updatedByRole', 'updatedById', 'updatedAt']) &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.enabled is bool &&
+        data.globalEnabled is bool &&
+        data.zoneCount is number && data.zoneCount >= 0 && data.zoneCount <= 200 &&
+        data.updatedByRole in ['admin', 'MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+        data.updatedById is string && data.updatedById.size() >= 1 && data.updatedById.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGeofenceLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'role', 'branchId', 'action', 'details', 'timestamp']) &&
+        data.keys().hasOnly(['userId', 'userName', 'role', 'branchId', 'action', 'details', 'timestamp']) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        data.role in ['admin', 'MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
+        data.details is string && data.details.size() >= 1 && data.details.size() <= 400 &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Collection rules
+
+    // Connectivity health check singleton
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Private User Accounts (PII isolated)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().uid == uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().role == 'student' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(uid) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().roll == existing().roll &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'branch', 'section', 'branchId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Verified Student Directory (1 roll = 1 student account)
+    match /students/{roll} {
+      allow get: if isValidId(roll) && (isAdmin() || (isVerifiedUser() && existing().boundUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.boundUid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(roll) &&
+        isValidStudentRecord(incoming()) &&
+        incoming().roll == roll &&
+        incoming().boundUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(roll) &&
+        isValidStudentRecord(incoming()) &&
+        incoming().roll == existing().roll &&
+        incoming().email == existing().email &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().boundUid == request.auth.uid &&
+            incoming().boundUid == existing().boundUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'branch', 'section', 'batch', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(roll) && isAdmin();
+    }
+
+    // Student Attendance Ledgers
+    match /attendanceLedgers/{roll} {
+      allow get: if isValidId(roll) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(roll) &&
+        isValidAttendanceLedger(incoming()) &&
+        incoming().roll == roll &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(roll) &&
+        isValidAttendanceLedger(incoming()) &&
+        incoming().roll == existing().roll &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['branch', 'attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(roll) && isAdmin();
+    }
+
+    // Section CR Roster (no PII emails; readable by signed-in users, writable only by Admin)
+    match /crRosters/{branchId} {
+      allow get: if isValidId(branchId) && isVerifiedUser();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(branchId) &&
+        isAdmin() &&
+        isValidCRRoster(incoming()) &&
+        incoming().branchId == branchId &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(branchId) &&
+        isAdmin() &&
+        isValidCRRoster(incoming()) &&
+        incoming().branchId == existing().branchId &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(branchId) && isAdmin();
+    }
+
+    // Section Geofences (students READ-ONLY in their own section; Admin & authorized Section CRs write)
+    match /sectionGeofences/{branchId} {
+      allow get: if isValidId(branchId) && (
+        isAdmin() ||
+        (
+          isVerifiedUser() &&
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId == branchId
+        )
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        resource.data.branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+      );
+
+      allow create: if isValidId(branchId) &&
+        isValidSectionGeofence(incoming()) &&
+        incoming().branchId == branchId &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(branchId) &&
+        isValidSectionGeofence(incoming()) &&
+        incoming().branchId == existing().branchId &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isActiveSectionCRForBranch(branchId) &&
+            incoming().globalEnabled == existing().globalEnabled &&
+            incoming().updatedByRole in ['MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'zoneCount', 'updatedByRole', 'updatedById', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(branchId) && isAdmin();
+    }
+
+    // Geofence Audit Logs
+    match /geofenceLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidGeofenceLog(incoming()) &&
+        incoming().timestamp == request.time &&
+        (isAdmin() || isActiveSectionCRForBranch(incoming().branchId));
+
+      allow update, delete: if false;
+    }
+
+    // OTP Challenges: strictly Cloud Functions / Admin SDK only
+    match /otpChallenges/{roll} {
+      allow read, write: if false;
+    }
+
+    // Admin Allowlist
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(uid) &&
+        isAdmin() &&
+        isValidAdminDoc(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if isValidId(uid) && isAdmin();
+    }
+  }
+}

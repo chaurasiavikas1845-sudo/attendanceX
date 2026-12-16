@@ -2,7 +2,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type BatchGroup = 'P1/T1' | 'P2/T2';
 
-export type TabId = 'dashboard' | 'holidays' | 'zones' | 'section' | 'developer' | 'history';
+export type TabId = 'dashboard' | 'holidays' | 'zones' | 'section' | 'about' | 'history';
 
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'CANCELLED';
 
@@ -11,13 +11,28 @@ export type StudentGender = 'male' | 'female';
 export interface StudentRecord {
   fullName: string;
   branch: string;
+  section?: string;
   batch: BatchGroup;
   gender: StudentGender;
+  email?: string;
 }
 
 export interface StudentProfile extends StudentRecord {
   username: string;
-  passwordHash: string;
+  email: string;
+  section: string;
+  passwordHash?: string;
+}
+
+export interface VerifiedStudentLookup {
+  roll: string;
+  fullName: string;
+  branch: string;
+  section: string;
+  batch: BatchGroup;
+  gender: StudentGender;
+  email: string;
+  accountBound: boolean;
 }
 
 export interface AccountEntry {
@@ -58,6 +73,7 @@ export interface GeofenceZone {
   lat: number | null;
   lng: number | null;
   radius: number;
+  isCustom?: boolean;
 }
 
 export interface AttendanceLog {
@@ -121,6 +137,7 @@ export interface CRAssignmentPublic {
   branch: string;
   gender: StudentGender;
   active: boolean;
+  canManageGeofence: boolean;
   mustChangePassword: boolean;
   assignedAt: string;
   updatedAt: string;
@@ -141,7 +158,53 @@ export interface CRSessionProfile {
   gender: StudentGender;
   position: CRPosition;
   active: boolean;
+  canManageGeofence: boolean;
   mustChangePassword: boolean;
+}
+
+export type GeofenceActorRole = 'admin' | CRPosition;
+
+export interface SectionGeofenceConfig {
+  branch: string;
+  enabled: boolean;
+  zones: Record<string, GeofenceZone>;
+  updatedAt: string | null;
+  updatedByRole: GeofenceActorRole | null;
+  updatedById: string | null;
+  updatedByName: string | null;
+}
+
+export type GeofenceLogAction =
+  | 'GLOBAL_TOGGLE'
+  | 'SECTION_TOGGLE'
+  | 'ZONE_CREATE'
+  | 'ZONE_UPDATE'
+  | 'ZONE_DELETE'
+  | 'CALIBRATE_ALL'
+  | 'CR_PERMISSION_CHANGED'
+  | 'CR_PASSWORD_RESET';
+
+export interface GeofenceActivityLog {
+  id: string;
+  userId: string;
+  userName: string;
+  role: GeofenceActorRole;
+  branch: string;
+  action: GeofenceLogAction;
+  zoneId?: string;
+  zoneName?: string;
+  details: string;
+  timestamp: string;
+  acknowledgedByAdmin: boolean;
+}
+
+export interface StudentGeofenceStatus {
+  branch: string;
+  globalEnabled: boolean;
+  sectionEnabled: boolean;
+  effectiveEnabled: boolean;
+  zones: Record<string, GeofenceZone>;
+  updatedAt: string | null;
 }
 
 export interface PollOptionView {

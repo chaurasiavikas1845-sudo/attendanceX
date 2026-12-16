@@ -4,6 +4,8 @@ import type {
   StudentRecord,
 } from '../types/attendance.ts';
 
+export const INITIAL_CR_PASSWORD = 'CHE1845';
+
 export const CR_POSITIONS: CRPosition[] = ['MAIN_CR', 'CO_CR', 'GIRL_CR'];
 
 export const CR_POSITION_LABELS: Record<CRPosition, string> = {
@@ -118,3 +120,41 @@ export function validateCRPasswordChange(
   }
   return { ok: true };
 }
+
+export function validateGeofenceZoneInput(input: {
+  lat: unknown;
+  lng: unknown;
+  radius: unknown;
+}):
+  | { ok: true; lat: number | null; lng: number | null; radius: number }
+  | { ok: false; error: string } {
+  const rawLat = input.lat === '' || input.lat === undefined ? null : input.lat;
+  const rawLng = input.lng === '' || input.lng === undefined ? null : input.lng;
+
+  let lat: number | null = null;
+  let lng: number | null = null;
+
+  if (rawLat !== null || rawLng !== null) {
+    if (rawLat === null || rawLng === null) {
+      return { ok: false, error: 'Both latitude and longitude are required together.' };
+    }
+    const parsedLat = Number(rawLat);
+    const parsedLng = Number(rawLng);
+    if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+      return { ok: false, error: 'Latitude must be a valid number between -90 and 90.' };
+    }
+    if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+      return { ok: false, error: 'Longitude must be a valid number between -180 and 180.' };
+    }
+    lat = Number(parsedLat.toFixed(6));
+    lng = Number(parsedLng.toFixed(6));
+  }
+
+  const parsedRadius = Number(input.radius ?? 40);
+  if (!Number.isFinite(parsedRadius) || parsedRadius < 10 || parsedRadius > 500) {
+    return { ok: false, error: 'Geofence radius must be between 10 and 500 meters.' };
+  }
+
+  return { ok: true, lat, lng, radius: Math.round(parsedRadius) };
+}
+
