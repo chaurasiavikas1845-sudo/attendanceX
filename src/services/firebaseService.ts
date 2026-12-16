@@ -1,8 +1,6 @@
 import {
-  GoogleAuthProvider,
   onAuthStateChanged,
   signInWithCustomToken,
-  signInWithPopup,
   signOut,
   type Unsubscribe,
   type User,
@@ -10,9 +8,7 @@ import {
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { StudentProfile } from '../types/attendance';
-import { extractSectionFromBranch, getStudentCollegeEmail } from '../data/students';
-
-const googleProvider = new GoogleAuthProvider();
+import { extractSectionFromBranch } from '../data/students';
 
 export function branchToFirestoreId(branch: string): string {
   return String(branch || '')
@@ -28,11 +24,6 @@ export function subscribeFirebaseAuth(
   return onAuthStateChanged(auth, (firebaseUser) => {
     callback({ authReady: true, firebaseUser });
   });
-}
-
-export async function signInWithFirebaseGoogle(): Promise<User> {
-  const credential = await signInWithPopup(auth, googleProvider);
-  return credential.user;
 }
 
 export async function signInWithFirebaseCustomToken(customToken: string): Promise<User> {
@@ -54,7 +45,7 @@ export async function syncStudentToFirestore(
   logsCount: number
 ): Promise<void> {
   const currentUser = auth.currentUser;
-  if (!currentUser || currentUser.uid !== uid || !currentUser.emailVerified) {
+  if (!currentUser || currentUser.uid !== uid) {
     return;
   }
 
@@ -63,7 +54,6 @@ export async function syncStudentToFirestore(
   const branch = profile.branch.trim().slice(0, 80);
   const section = (profile.section || extractSectionFromBranch(branch)).trim().slice(0, 40);
   const branchId = branchToFirestoreId(branch);
-  const collegeEmail = getStudentCollegeEmail(roll).slice(0, 80);
 
   const userPath = `users/${uid}`;
   try {
@@ -72,7 +62,6 @@ export async function syncStudentToFirestore(
       await setDoc(doc(db, 'users', uid), {
         uid,
         roll,
-        email: (currentUser.email || collegeEmail).slice(0, 160),
         fullName,
         branch,
         section,
@@ -104,7 +93,6 @@ export async function syncStudentToFirestore(
     if (!existingStudent.exists()) {
       await setDoc(doc(db, 'students', roll), {
         roll,
-        email: collegeEmail,
         fullName,
         branch,
         section,

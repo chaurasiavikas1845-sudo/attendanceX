@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Lock, Mail, RefreshCw, ShieldCheck } from 'lucide-react';
-import { getStudentCollegeEmail } from '../data/students';
+import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import {
-  lookupStudentForOtp,
-  resendStudentOtp,
-  sendStudentOtp,
-  verifyStudentOtp,
+  loginStudentWithPassword,
+  lookupStudentForAuth,
+  registerStudentPassword,
 } from '../services/crApi';
+import { signInWithFirebaseCustomToken } from '../services/firebaseService';
 import type { StudentProfile, ThemeMode, VerifiedStudentLookup } from '../types/attendance';
 import { ThemeToggle } from './ThemeToggle';
 import { AdminCRPanel } from './AdminCRPanel';
@@ -25,24 +24,11 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
   const [lookingUp, setLookingUp] = useState(false);
 
   const [verifiedStudent, setVerifiedStudent] = useState<VerifiedStudentLookup | null>(null);
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpInput, setOtpInput] = useState('');
-  const [sendingOtp, setSendingOtp] = useState(false);
-  const [verifyingOtp, setVerifyingOtp] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(0);
-  const [expirySeconds, setExpirySeconds] = useState(0);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const normalizedRollInput = rollInput.trim().toLowerCase();
-  const autoPreviewEmail = normalizedRollInput ? getStudentCollegeEmail(normalizedRollInput) : '';
-
-  useEffect(() => {
-    if (resendCooldown <= 0 && expirySeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-      setExpirySeconds((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [resendCooldown, expirySeconds]);
 
   const handleRollLookup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,13 +38,16 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
     }
     setLookingUp(true);
     try {
-      const student = await lookupStudentForOtp(normalizedRollInput);
+      const student = await lookupStudentForAuth(normalizedRollInput);
       setVerifiedStudent(student);
-      setOtpSent(false);
-      setOtpInput('');
-      setResendCooldown(0);
-      setExpirySeconds(0);
-      onNotify(`Verified ${student.fullName}. Ready to send OTP to ${student.email}.`, 'success');
+      setPassword('');
+      setConfirmPassword('');
+      onNotify(
+        student.hasPassword
+          ? `Verified ${student.fullName}. Enter your password to sign in.`
+          : `Verified ${student.fullName}. Create a password to activate your account.`,
+        'info'
+      );
     } catch (err) {
       setVerifiedStudent(null);
       onNotify(
@@ -72,50 +61,48 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
 
   const resetAuthFlow = () => {
     setVerifiedStudent(null);
-    setOtpSent(false);
-    setOtpInput('');
-    setResendCooldown(0);
-    setExpirySeconds(0);
+    setPassword('');
+    setConfirmPassword('');
   };
 
-  const handleSendOtp = async () => {
-    if (!verifiedStudent) return;
-    setSendingOtp(true);
-    try {
-      const res = otpSent
-        ? await resendStudentOtp(verifiedStudent.roll)
-        : await sendStudentOtp(verifiedStudent.roll);
-      setOtpSent(true);
-      setResendCooldown(res.resendCooldownSeconds);
-      setExpirySeconds(res.expiresInSeconds);
-      onNotify(`6-digit OTP sent to ${res.email}. Valid for 5 minutes.`, 'success');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to send OTP email.', 'danger');
-    } finally {
-      setSendingOtp(false);
-    }
-  };
-
-  const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!verifiedStudent) {
       resetAuthFlow();
       return;
     }
-    const cleanOtp = otpInput.trim();
-    if (!/^\d{6}$/.test(cleanOtp)) {
-      onNotify('Enter the 6-digit numeric OTP sent to your college email.', 'danger');
+    if (password.length < 6) {
+      onNotify('Password must be at least 6 characters.', 'danger');
       return;
     }
-    setVerifyingOtp(true);
+    if (!verifiedStudent.hasPassword && password !== confirmPassword) {
+      onNotify('Passwords do not match.', 'danger');
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      const res = await verifyStudentOtp(verifiedStudent.roll, cleanOtp);
-      onNotify(`Verified & signed in as ${res.student.fullName}`, 'success');
+      const res = verifiedStudent.hasPassword
+        ? await loginStudentWithPassword({
+            roll: verifiedStudent.roll,
+            password,
+          })
+        : await registerStudentPassword({
+            roll: verifiedStudent.roll,
+            password,
+            confirmPassword,
+          });
+
+      if (res.customToken) {
+        await signInWithFirebaseCustomToken(res.customToken);
+      }
+
+      onNotify(`Signed in as ${res.student.fullName}`, 'success');
       onAuthenticated(res.student, res.token);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'OTP verification failed.', 'danger');
+      onNotify(err instanceof Error ? err.message : 'Authentication failed.', 'danger');
     } finally {
-      setVerifyingOtp(false);
+      setSubmitting(false);
     }
   };
 
@@ -153,12 +140,6 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
     );
   }
 
-  const formatCountdown = (totalSec: number) => {
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    return `${m}:${String(s).padStart(2, '0')}`;
-  };
-
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-5 sm:p-8 relative">
       <div className="fixed top-5 right-5 z-40">
@@ -173,7 +154,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
               <span className="block font-light text-[var(--muted)]">Tracker</span>
             </h1>
             <p className="text-xs text-[var(--muted)] pt-1">
-              MMMUT College Email OTP Login &amp; GPS Attendance
+              Roll Number &amp; Password Login · GPS Attendance Portal
             </p>
           </div>
 
@@ -198,31 +179,12 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
                 />
               </div>
 
-              <div>
-                <label
-                  htmlFor="auth-generated-email"
-                  className="flex items-center justify-between text-xs font-medium text-[var(--sub)] mb-1.5"
-                >
-                  <span>Auto-Generated College Email</span>
-                  <Lock className="w-3 h-3 text-[var(--muted)]" aria-hidden="true" />
-                </label>
-                <input
-                  id="auth-generated-email"
-                  type="email"
-                  readOnly
-                  tabIndex={-1}
-                  value={autoPreviewEmail}
-                  placeholder="rollnumber@mmmut.ac.in"
-                  className="ios-input w-full px-4 py-2.5 text-xs font-mono-tabular opacity-80 cursor-not-allowed"
-                />
-              </div>
-
               <button
                 type="submit"
                 disabled={lookingUp}
                 className="ios-btn ios-btn-charcoal w-full p-2 pl-5 text-sm font-medium flex items-center justify-between"
               >
-                <span>{lookingUp ? 'Verifying Student...' : 'Verify Roll Number'}</span>
+                <span>{lookingUp ? 'Checking Roll Number...' : 'Continue'}</span>
                 <span className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center">
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </span>
@@ -258,88 +220,72 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
                     {verifiedStudent.branch}
                   </div>
                 </div>
-                <div className="ios-glass-tile p-3 space-y-0.5">
-                  <div className="text-[10px] text-[var(--on-hero-muted)] flex items-center justify-between">
-                    <span>Locked College Email</span>
-                    <Lock className="w-3 h-3" aria-hidden="true" />
-                  </div>
-                  <div className="text-xs font-semibold font-mono-tabular text-[var(--on-hero)] break-all">
-                    {verifiedStudent.email}
-                  </div>
-                </div>
               </div>
 
-              {!otpSent ? (
-                <button
-                  type="button"
-                  disabled={sendingOtp}
-                  onClick={handleSendOtp}
-                  className="ios-btn ios-btn-charcoal w-full p-2 pl-5 text-sm font-medium flex items-center justify-between"
-                >
-                  <span>{sendingOtp ? 'Sending 6-Digit OTP...' : 'Send OTP'}</span>
-                  <span className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center">
-                    <Mail className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                </button>
-              ) : (
-                <form onSubmit={handleVerifyOtpSubmit} className="space-y-3.5">
+              <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
+                <div>
+                  <label
+                    htmlFor="auth-password"
+                    className="flex items-center justify-between text-xs font-medium text-[var(--sub)] mb-1.5"
+                  >
+                    <span>
+                      {verifiedStudent.hasPassword ? 'Password' : 'Create Personal Password'}
+                    </span>
+                    <Lock className="w-3 h-3 text-[var(--muted)]" aria-hidden="true" />
+                  </label>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    autoFocus
+                    autoComplete={verifiedStudent.hasPassword ? 'current-password' : 'new-password'}
+                    placeholder="Minimum 6 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="ios-input w-full px-4 py-3 text-sm"
+                  />
+                </div>
+
+                {!verifiedStudent.hasPassword && (
                   <div>
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <label htmlFor="auth-otp-code" className="font-medium text-[var(--sub)]">
-                        Enter 6-Digit Email OTP
-                      </label>
-                      {expirySeconds > 0 ? (
-                        <span className="font-mono-tabular text-[11px] text-[var(--accent-ink)]">
-                          Expires {formatCountdown(expirySeconds)}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-medium text-[var(--danger)]">
-                          OTP Expired
-                        </span>
-                      )}
-                    </div>
+                    <label
+                      htmlFor="auth-confirm-password"
+                      className="block text-xs font-medium text-[var(--sub)] mb-1.5"
+                    >
+                      Confirm Password
+                    </label>
                     <input
-                      id="auth-otp-code"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="\d{6}"
-                      maxLength={6}
+                      id="auth-confirm-password"
+                      type="password"
                       required
-                      autoFocus
-                      autoComplete="one-time-code"
-                      placeholder="123456"
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="ios-input w-full px-4 py-3 text-center text-lg tracking-[0.35em] font-mono-tabular"
+                      minLength={6}
+                      autoComplete="new-password"
+                      placeholder="Re-enter your password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="ios-input w-full px-4 py-3 text-sm"
                     />
                   </div>
+                )}
 
-                  <button
-                    type="submit"
-                    disabled={verifyingOtp || otpInput.length !== 6}
-                    className="ios-btn ios-btn-charcoal w-full p-2 pl-5 text-sm font-medium flex items-center justify-between"
-                  >
-                    <span>{verifyingOtp ? 'Verifying OTP...' : 'Verify OTP & Sign In'}</span>
-                    <span className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center">
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={sendingOtp || resendCooldown > 0}
-                    onClick={handleSendOtp}
-                    className="ios-btn ios-btn-soft w-full py-2.5 text-xs font-medium inline-flex items-center justify-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>
-                      {resendCooldown > 0
-                        ? `Resend OTP in ${resendCooldown}s`
-                        : 'Resend 6-Digit OTP'}
-                    </span>
-                  </button>
-                </form>
-              )}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="ios-btn ios-btn-charcoal w-full p-2 pl-5 text-sm font-medium flex items-center justify-between"
+                >
+                  <span>
+                    {submitting
+                      ? 'Authenticating...'
+                      : verifiedStudent.hasPassword
+                        ? 'Sign In'
+                        : 'Create Password & Sign In'}
+                  </span>
+                  <span className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--on-accent)] flex items-center justify-center">
+                    <KeyRound className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                </button>
+              </form>
 
               <button
                 type="button"
@@ -355,7 +301,7 @@ export function AuthScreen({ theme, onToggleTheme, onAuthenticated, onNotify }: 
 
         <div className="space-y-2 text-center">
           <p className="text-xs text-[var(--muted)]">
-            Only verified MMMUT roll numbers ({'@'}mmmut.ac.in) can sign in.
+            Only registered MMMUT student roll numbers can sign in.
           </p>
           <div className="flex items-center justify-center gap-4 text-xs">
             <button

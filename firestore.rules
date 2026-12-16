@@ -24,25 +24,19 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'chaurasia.vikas1845@gmail.com';
-    }
-
     function isAdmin() {
-      return isBootstrappedAdmin() ||
-        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isSignedIn() && (
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
     }
 
     function isActiveSectionCRForBranch(branchId) {
-      return isVerifiedUser() &&
+      return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         exists(/databases/$(database)/documents/crRosters/$(branchId)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId == branchId &&
@@ -67,11 +61,10 @@ service cloud.firestore {
 
     // 3. Entity validation blueprints
     function isValidUserAccount(data) {
-      return data.keys().hasAll(['uid', 'roll', 'email', 'fullName', 'branch', 'section', 'branchId', 'role', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'roll', 'email', 'fullName', 'branch', 'section', 'branchId', 'role', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['uid', 'roll', 'fullName', 'branch', 'section', 'branchId', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'roll', 'fullName', 'branch', 'section', 'branchId', 'role', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
         data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
         data.section is string && data.section.size() >= 2 && data.section.size() <= 40 &&
@@ -82,11 +75,9 @@ service cloud.firestore {
     }
 
     function isValidStudentRecord(data) {
-      return data.keys().hasAll(['roll', 'email', 'fullName', 'branch', 'section', 'batch', 'boundUid', 'updatedAt']) &&
-        data.keys().hasOnly(['roll', 'email', 'fullName', 'branch', 'section', 'batch', 'boundUid', 'updatedAt']) &&
+      return data.keys().hasAll(['roll', 'fullName', 'branch', 'section', 'batch', 'boundUid', 'updatedAt']) &&
+        data.keys().hasOnly(['roll', 'fullName', 'branch', 'section', 'batch', 'boundUid', 'updatedAt']) &&
         data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
-        data.email is string && data.email.size() >= 10 && data.email.size() <= 80 &&
-        data.email == data.roll + '@mmmut.ac.in' &&
         data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
         data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
         data.section is string && data.section.size() >= 2 && data.section.size() <= 40 &&
@@ -151,13 +142,15 @@ service cloud.firestore {
 
     function isValidGeofenceLog(data) {
       return data.keys().hasAll(['userId', 'userName', 'role', 'branchId', 'action', 'details', 'timestamp']) &&
-        data.keys().hasOnly(['userId', 'userName', 'role', 'branchId', 'action', 'details', 'timestamp']) &&
+        data.keys().hasOnly(['userId', 'userName', 'role', 'branchId', 'action', 'details', 'timestamp', 'previousValue', 'newValue']) &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
         data.role in ['admin', 'MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
         isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
         data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
         data.details is string && data.details.size() >= 1 && data.details.size() <= 400 &&
+        (!('previousValue' in data) || (data.previousValue is string && data.previousValue.size() <= 300)) &&
+        (!('newValue' in data) || (data.newValue is string && data.newValue.size() <= 300)) &&
         data.timestamp is timestamp;
     }
 
@@ -175,22 +168,21 @@ service cloud.firestore {
       allow get: if isSignedIn();
     }
 
-    // Private User Accounts (PII isolated)
+    // Private User Accounts (Roll Number + Role isolated to owner and Admin)
     match /users/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(uid) &&
         isValidUserAccount(incoming()) &&
         incoming().uid == request.auth.uid &&
         incoming().uid == uid &&
-        incoming().email == request.auth.token.email &&
         incoming().role == 'student' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isValidId(uid) &&
         isValidUserAccount(incoming()) &&
         incoming().uid == existing().uid &&
@@ -202,7 +194,6 @@ service cloud.firestore {
           (
             isOwner(uid) &&
             incoming().role == existing().role &&
-            incoming().email == existing().email &&
             incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'branch', 'section', 'branchId', 'updatedAt'])
           )
         );
@@ -212,21 +203,20 @@ service cloud.firestore {
 
     // Verified Student Directory (1 roll = 1 student account)
     match /students/{roll} {
-      allow get: if isValidId(roll) && (isAdmin() || (isVerifiedUser() && existing().boundUid == request.auth.uid));
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.boundUid == request.auth.uid);
+      allow get: if isValidId(roll) && (isAdmin() || (isSignedIn() && existing().boundUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.boundUid == request.auth.uid);
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(roll) &&
         isValidStudentRecord(incoming()) &&
         incoming().roll == roll &&
         incoming().boundUid == request.auth.uid &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isValidId(roll) &&
         isValidStudentRecord(incoming()) &&
         incoming().roll == existing().roll &&
-        incoming().email == existing().email &&
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
@@ -242,17 +232,17 @@ service cloud.firestore {
 
     // Student Attendance Ledgers
     match /attendanceLedgers/{roll} {
-      allow get: if isValidId(roll) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+      allow get: if isValidId(roll) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(roll) &&
         isValidAttendanceLedger(incoming()) &&
         incoming().roll == roll &&
         incoming().ownerUid == request.auth.uid &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isValidId(roll) &&
         isValidAttendanceLedger(incoming()) &&
         incoming().roll == existing().roll &&
@@ -269,9 +259,9 @@ service cloud.firestore {
       allow delete: if isValidId(roll) && isAdmin();
     }
 
-    // Section CR Roster (no PII emails; readable by signed-in users, writable only by Admin)
+    // Section CR Roster (readable by signed-in users, writable only by Admin)
     match /crRosters/{branchId} {
-      allow get: if isValidId(branchId) && isVerifiedUser();
+      allow get: if isValidId(branchId) && isSignedIn();
       allow list: if isAdmin();
 
       allow create: if isValidId(branchId) &&
@@ -294,13 +284,13 @@ service cloud.firestore {
       allow get: if isValidId(branchId) && (
         isAdmin() ||
         (
-          isVerifiedUser() &&
+          isSignedIn() &&
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId == branchId
         )
       );
       allow list: if isAdmin() || (
-        isVerifiedUser() &&
+        isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         resource.data.branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
       );
@@ -311,7 +301,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         isAdmin();
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isValidId(branchId) &&
         isValidSectionGeofence(incoming()) &&
         incoming().branchId == existing().branchId &&
@@ -334,7 +324,7 @@ service cloud.firestore {
       allow get: if isValidId(logId) && isAdmin();
       allow list: if isAdmin();
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(logId) &&
         isValidGeofenceLog(incoming()) &&
         incoming().timestamp == request.time &&
@@ -343,8 +333,13 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // OTP Challenges: strictly Cloud Functions / Admin SDK only
-    match /otpChallenges/{roll} {
+    // Hashed Student Credentials: strictly Cloud Functions / Admin SDK only
+    match /studentCredentials/{roll} {
+      allow read, write: if false;
+    }
+
+    // Verified Student Directory allowlist: strictly Cloud Functions / Admin SDK only
+    match /verifiedDirectory/{roll} {
       allow read, write: if false;
     }
 

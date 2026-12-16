@@ -5633,10 +5633,6 @@ function inferStudentGender(roll: string, fullName: string): StudentGender {
   return 'male';
 }
 
-export function getStudentCollegeEmail(roll: string): string {
-  return `${roll.trim().toLowerCase()}@mmmut.ac.in`;
-}
-
 export function extractSectionFromBranch(branch: string): string {
   const parts = String(branch || '').split('•');
   return parts.length > 1 ? parts[1].trim() : branch.trim();
@@ -5651,7 +5647,6 @@ export const STUDENT_DATABASE: Record<string, StudentRecord> = Object.fromEntrie
       section: extractSectionFromBranch(branch),
       batch,
       gender: inferStudentGender(roll, fullName),
-      email: getStudentCollegeEmail(roll),
     },
   ])
 );
@@ -5667,7 +5662,6 @@ export function getVerifiedStudentDirectoryEntry(roll: string) {
     section: record.section || extractSectionFromBranch(record.branch),
     batch: record.batch,
     gender: record.gender,
-    email: getStudentCollegeEmail(normalizedRoll),
   };
 }
 

@@ -13,12 +13,12 @@ import { ToastContainer } from './components/ToastContainer';
 import { ZonesTab } from './components/ZonesTab';
 import {
   fetchStudentGeofence,
+  fetchStudentSectionFeed,
   linkStudentFirebaseAccount,
   syncStudentAttendance,
   verifyStudentLocation,
 } from './services/crApi';
 import {
-  signInWithFirebaseGoogle,
   signOutFirebase,
   subscribeFirebaseAuth,
   syncStudentToFirestore,
@@ -31,6 +31,7 @@ import type {
   AttendanceStatus,
   EffectiveNow,
   GeofenceZone,
+  SectionCRSlots,
   StudentProfile,
   TabId,
   TimetableSlot,
@@ -73,6 +74,7 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [resetOpen, setResetOpen] = useState(false);
   const [studentToken, setStudentToken] = useState<string | null>(null);
+  const [sectionRoster, setSectionRoster] = useState<SectionCRSlots | null>(null);
   const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const linkedPairRef = useRef<string | null>(null);
@@ -123,10 +125,16 @@ export default function App() {
   const refreshStudentGeofence = useCallback(async () => {
     if (!user || !studentToken) return;
     try {
-      const status = await fetchStudentGeofence(studentToken);
+      const [status, feed] = await Promise.all([
+        fetchStudentGeofence(studentToken),
+        fetchStudentSectionFeed(studentToken).catch(() => null),
+      ]);
       setGeofenceGlobalEnabled(status.globalEnabled);
       setGeofenceSectionEnabled(status.sectionEnabled);
       setZones(buildBranchZones(status.zones, user.branch));
+      if (feed) {
+        setSectionRoster(feed.roster);
+      }
     } catch {
       // Keep current view if transient network error occurs
     }
@@ -134,6 +142,7 @@ export default function App() {
 
   useEffect(() => {
     if (!user || !studentToken) {
+      setSectionRoster(null);
       return;
     }
     refreshStudentGeofence();
@@ -745,21 +754,27 @@ export default function App() {
   const handleConnectFirebaseSync = useCallback(async () => {
     if (!user || !studentToken) return;
     try {
-      const fbUser = firebaseUser || (await signInWithFirebaseGoogle());
-      await linkStudentFirebaseAccount(studentToken, fbUser.uid);
-      linkedPairRef.current = `${user.username}:${fbUser.uid}`;
       const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
-      await syncStudentToFirestore(
-        fbUser.uid,
-        user,
-        stats.totalAttended,
-        stats.totalConducted,
-        appState.logs.length
-      );
-      showToast('Synced attendance profile to Firebase Firestore', 'success');
+      await syncStudentAttendance(studentToken, {
+        attendedCredits: stats.totalAttended,
+        conductedCredits: stats.totalConducted,
+      });
+
+      if (firebaseUser) {
+        await linkStudentFirebaseAccount(studentToken, firebaseUser.uid);
+        linkedPairRef.current = `${user.username}:${firebaseUser.uid}`;
+        await syncStudentToFirestore(
+          firebaseUser.uid,
+          user,
+          stats.totalAttended,
+          stats.totalConducted,
+          appState.logs.length
+        );
+      }
+      showToast('Attendance backup synced successfully.', 'success');
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Unable to link Firebase cloud sync.',
+        err instanceof Error ? err.message : 'Unable to sync attendance backup.',
         'danger'
       );
     }
@@ -796,6 +811,7 @@ export default function App() {
                       liveGPS={liveGPS}
                       now={now}
                       geofenceEnabled={geofenceEffectiveEnabled}
+                      sectionRoster={sectionRoster}
                       onToggleTodayHoliday={handleToggleTodayHoliday}
                       onCancelActiveClass={handleToggleCancelSlotToday}
                     />
@@ -860,8 +876,7 @@ export default function App() {
               <AboutUsTab
                 user={user}
                 firebaseConnected={Boolean(firebaseUser)}
-                firebaseEmail={firebaseUser?.email ?? null}
-                onConnectFirebaseSync={handleConnectFirebaseSync}
+                onSyncFirestoreNow={handleConnectFirebaseSync}
               />
             )}
 

@@ -178,7 +178,7 @@ export function SectionTab({
                   <>
                     <div className="text-sm font-semibold text-[var(--text)]">{slot.fullName}</div>
                     <div className="text-xs font-mono-tabular text-[var(--muted)]">
-                      Roll {slot.roll} · {slot.roll}@mmmut.ac.in
+                      Roll {slot.roll}
                     </div>
                     <div
                       className={`text-[11px] font-medium ${

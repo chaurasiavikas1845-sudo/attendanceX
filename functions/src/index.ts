@@ -3,206 +3,90 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
-import nodemailer from 'nodemailer';
 
 const app = getApps().length ? getApps()[0] : initializeApp();
 const firestoreDatabaseId = process.env.FIRESTORE_DATABASE_ID;
 const db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) : getFirestore(app);
 const adminAuth = getAuth(app);
 
-const OTP_TTL_MS = 5 * 60 * 1000;
-const RESEND_COOLDOWN_MS = 30 * 1000;
-const RATE_WINDOW_MS = 15 * 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 5;
-const MAX_VERIFY_ATTEMPTS = 5;
-
-function hashOtp(otp: string): string {
+function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(otp, salt, 64).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
   return `scrypt$${salt}$${derived}`;
 }
 
-function verifyOtpHash(otp: string, stored: string): boolean {
+function verifyPassword(password: string, stored: string): boolean {
   const parts = String(stored || '').split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
   const [, salt, hexHash] = parts;
   if (!salt || !hexHash) return false;
   const expected = Buffer.from(hexHash, 'hex');
-  const actual = crypto.scryptSync(otp, salt, 64);
+  const actual = crypto.scryptSync(password, salt, 64);
   if (expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
 }
 
-async function sendCollegeOtpEmail(toEmail: string, roll: string, otp: string): Promise<void> {
-  const host = process.env.SMTP_HOST || '';
-  const user = process.env.SMTP_USER || '';
-  const pass = process.env.SMTP_PASS || '';
-  const port = Number(process.env.SMTP_PORT || '587');
-  const from = process.env.SMTP_FROM || user || 'noreply@mmmut.ac.in';
-
-  if (!host || !user || !pass) {
-    throw new Error('SMTP credentials not configured on Cloud Functions environment.');
-  }
-
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: { user, pass },
-  });
-
-  await transporter.sendMail({
-    from,
-    to: toEmail,
-    subject: 'MMMUT Attendance Tracker — Your 6-Digit Login OTP',
-    text: `Your verification code for Roll Number ${roll} (${toEmail}) is ${otp}. This code expires in 5 minutes. Do not share this code with anyone.`,
-  });
+function branchToFirestoreId(branch: string): string {
+  return String(branch || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80);
 }
 
-export const sendStudentOtp = onRequest({ cors: true }, async (req, res) => {
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed.' });
-    return;
-  }
-
-  const roll = String(req.body?.roll || '').trim().toLowerCase();
-  if (!/^[a-z0-9_-]{4,32}$/.test(roll)) {
-    res.status(400).json({ error: 'Valid university roll number is required.' });
-    return;
-  }
-
-  const expectedEmail = `${roll}@mmmut.ac.in`;
-  if (req.body?.email && String(req.body.email).trim().toLowerCase() !== expectedEmail) {
-    res.status(400).json({ error: 'College email is fixed to rollnumber@mmmut.ac.in.' });
-    return;
-  }
-
-  const studentSnap = await db.collection('verifiedDirectory').doc(roll).get();
-  if (!studentSnap.exists) {
-    res.status(404).json({ error: 'Unregistered roll number. Only verified MMMUT students can log in.' });
-    return;
-  }
-
-  const now = Date.now();
-  const challengeRef = db.collection('otpChallenges').doc(roll);
-  const existingSnap = await challengeRef.get();
-  const existing = existingSnap.data();
-
-  if (existing) {
-    if (now - Number(existing.lastSentAtMs || 0) < RESEND_COOLDOWN_MS) {
-      const waitSec = Math.ceil((RESEND_COOLDOWN_MS - (now - Number(existing.lastSentAtMs))) / 1000);
-      res.status(429).json({
-        error: `Please wait ${waitSec}s before requesting another OTP.`,
-        retryAfterSeconds: waitSec,
+async function ensureFirebaseAuthStudentUser(uid: string, fullName: string): Promise<void> {
+  try {
+    const existing = await adminAuth.getUser(uid);
+    if (existing.disabled) {
+      throw new Error('This Firebase account is disabled.');
+    }
+    if (fullName && existing.displayName !== fullName) {
+      await adminAuth.updateUser(uid, { displayName: fullName });
+    }
+  } catch (err: unknown) {
+    const code =
+      typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    if (code === 'auth/user-not-found') {
+      await adminAuth.createUser({
+        uid,
+        displayName: fullName || uid,
       });
       return;
     }
+    throw err;
+  }
+}
 
-    const recentSends = Array.isArray(existing.sendTimestamps)
-      ? existing.sendTimestamps.filter((ts: number) => now - ts < RATE_WINDOW_MS)
-      : [];
-    if (recentSends.length >= MAX_REQUESTS_PER_WINDOW) {
-      res.status(429).json({
-        error: 'Too many OTP requests for this roll number. Please try again in 15 minutes.',
-      });
-      return;
-    }
+async function resolveStudentRoleAndPersist(
+  uid: string,
+  roll: string,
+  dir: FirebaseFirestore.DocumentData
+): Promise<'student' | 'MAIN_CR' | 'CO_CR' | 'GIRL_CR' | 'admin'> {
+  const fullName = String(dir.fullName);
+  const branch = String(dir.branch);
+  const section = String(dir.section);
+  const branchId = branchToFirestoreId(branch);
 
-    const otp = crypto.randomInt(100000, 1000000).toString();
-    await sendCollegeOtpEmail(expectedEmail, roll, otp);
-    await challengeRef.set({
-      roll,
-      email: expectedEmail,
-      otpHash: hashOtp(otp),
-      expiresAtMs: now + OTP_TTL_MS,
-      lastSentAtMs: now,
-      sendTimestamps: [...recentSends, now],
-      attempts: 0,
-    });
+  let assignedRole: 'student' | 'MAIN_CR' | 'CO_CR' | 'GIRL_CR' | 'admin' = 'student';
+  const adminSnap = await db.collection('admins').doc(uid).get();
+  if (adminSnap.exists) {
+    assignedRole = 'admin';
   } else {
-    const otp = crypto.randomInt(100000, 1000000).toString();
-    await sendCollegeOtpEmail(expectedEmail, roll, otp);
-    await challengeRef.set({
-      roll,
-      email: expectedEmail,
-      otpHash: hashOtp(otp),
-      expiresAtMs: now + OTP_TTL_MS,
-      lastSentAtMs: now,
-      sendTimestamps: [now],
-      attempts: 0,
-    });
+    const rosterSnap = await db.collection('crRosters').doc(branchId).get();
+    if (rosterSnap.exists) {
+      const roster = rosterSnap.data()!;
+      if (roster.mainCrRoll === roll && roster.mainCrActive === true) assignedRole = 'MAIN_CR';
+      else if (roster.coCrRoll === roll && roster.coCrActive === true) assignedRole = 'CO_CR';
+      else if (roster.girlCrRoll === roll && roster.girlCrActive === true) assignedRole = 'GIRL_CR';
+    }
   }
 
-  res.json({
-    ok: true,
-    roll,
-    email: expectedEmail,
-    expiresInSeconds: OTP_TTL_MS / 1000,
-    resendCooldownSeconds: RESEND_COOLDOWN_MS / 1000,
-  });
-});
-
-export const verifyStudentOtp = onRequest({ cors: true }, async (req, res) => {
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method not allowed.' });
-    return;
-  }
-
-  const roll = String(req.body?.roll || '').trim().toLowerCase();
-  const otp = String(req.body?.otp || '').trim();
-  if (!/^[a-z0-9_-]{4,32}$/.test(roll) || !/^\d{6}$/.test(otp)) {
-    res.status(400).json({ error: 'Valid roll number and 6-digit OTP are required.' });
-    return;
-  }
-
-  const challengeRef = db.collection('otpChallenges').doc(roll);
-  const challengeSnap = await challengeRef.get();
-  if (!challengeSnap.exists) {
-    res.status(400).json({ error: 'No active OTP challenge found. Request a new OTP.' });
-    return;
-  }
-
-  const challenge = challengeSnap.data()!;
-  const now = Date.now();
-  if (now > Number(challenge.expiresAtMs || 0)) {
-    await challengeRef.delete();
-    res.status(400).json({ error: 'OTP has expired. Request a new 6-digit code.' });
-    return;
-  }
-
-  const attempts = Number(challenge.attempts || 0);
-  if (attempts >= MAX_VERIFY_ATTEMPTS) {
-    await challengeRef.delete();
-    res.status(429).json({ error: 'Too many invalid OTP attempts. Request a new OTP.' });
-    return;
-  }
-
-  if (!verifyOtpHash(otp, String(challenge.otpHash || ''))) {
-    await challengeRef.update({ attempts: attempts + 1 });
-    res.status(401).json({ error: 'Invalid 6-digit OTP.' });
-    return;
-  }
-
-  await challengeRef.delete();
-
-  const expectedEmail = `${roll}@mmmut.ac.in`;
-  const studentDocRef = db.collection('students').doc(roll);
-  const studentSnap = await studentDocRef.get();
-  const directorySnap = await db.collection('verifiedDirectory').doc(roll).get();
-  if (!directorySnap.exists) {
-    res.status(404).json({ error: 'Unregistered roll number.' });
-    return;
-  }
-  const dir = directorySnap.data()!;
-  const uid = studentSnap.exists ? String(studentSnap.data()!.boundUid) : `mmmut_${roll}`;
-
-  await studentDocRef.set(
+  await db.collection('students').doc(roll).set(
     {
       roll,
-      email: expectedEmail,
-      fullName: String(dir.fullName),
-      branch: String(dir.branch),
-      section: String(dir.section),
+      fullName,
+      branch,
+      section,
       batch: String(dir.batch),
       boundUid: uid,
       updatedAt: FieldValue.serverTimestamp(),
@@ -210,16 +94,286 @@ export const verifyStudentOtp = onRequest({ cors: true }, async (req, res) => {
     { merge: true }
   );
 
+  await db.collection('users').doc(uid).set(
+    {
+      uid,
+      roll,
+      fullName,
+      branch,
+      section,
+      branchId,
+      role: assignedRole,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  return assignedRole;
+}
+
+export const registerStudentAccount = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed.' });
+    return;
+  }
+
+  const roll = String(req.body?.roll || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  if (!/^[a-z0-9_-]{4,32}$/.test(roll)) {
+    res.status(400).json({ error: 'Valid university roll number is required.' });
+    return;
+  }
+  if (password.length < 6 || password.length > 128) {
+    res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+    return;
+  }
+
+  const dirSnap = await db.collection('verifiedDirectory').doc(roll).get();
+  if (!dirSnap.exists) {
+    res.status(404).json({ error: 'Unregistered roll number. Only verified MMMUT students can register.' });
+    return;
+  }
+  const dir = dirSnap.data()!;
+  if (dir.active === false) {
+    res.status(403).json({ error: 'This student account is suspended by Admin.' });
+    return;
+  }
+
+  const credRef = db.collection('studentCredentials').doc(roll);
+  const existingCred = await credRef.get();
+  if (existingCred.exists && existingCred.data()?.passwordHash) {
+    res.status(409).json({ error: 'Password already registered for this roll number. Please sign in.' });
+    return;
+  }
+
+  const studentSnap = await db.collection('students').doc(roll).get();
+  const uid = studentSnap.exists ? String(studentSnap.data()!.boundUid) : `mmmut_${roll}`;
+  const fullName = String(dir.fullName);
+  const branch = String(dir.branch);
+  const section = String(dir.section);
+
+  await ensureFirebaseAuthStudentUser(uid, fullName);
+  await credRef.set(
+    {
+      roll,
+      uid,
+      passwordHash: hashPassword(password),
+      active: true,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  const assignedRole = await resolveStudentRoleAndPersist(uid, roll, dir);
   const customToken = await adminAuth.createCustomToken(uid, {
     roll,
-    collegeEmail: expectedEmail,
-    branch: String(dir.branch),
+    branch,
+    section,
+    role: assignedRole,
+  });
+
+  res.status(201).json({
+    ok: true,
+    roll,
+    customToken,
+    student: {
+      username: roll,
+      fullName,
+      branch,
+      section,
+      batch: String(dir.batch),
+      gender: String(dir.gender || 'male'),
+    },
+  });
+});
+
+export const loginStudentWithPassword = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed.' });
+    return;
+  }
+
+  const roll = String(req.body?.roll || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  if (!/^[a-z0-9_-]{4,32}$/.test(roll) || !password) {
+    res.status(400).json({ error: 'Valid roll number and password are required.' });
+    return;
+  }
+
+  const dirSnap = await db.collection('verifiedDirectory').doc(roll).get();
+  if (!dirSnap.exists) {
+    res.status(404).json({ error: 'Roll number not found in registered MMMUT student database.' });
+    return;
+  }
+  const dir = dirSnap.data()!;
+  if (dir.active === false) {
+    res.status(403).json({ error: 'This student account is suspended by Admin.' });
+    return;
+  }
+
+  const credSnap = await db.collection('studentCredentials').doc(roll).get();
+  if (!credSnap.exists || !credSnap.data()?.passwordHash) {
+    res.status(400).json({
+      error: 'No password set for this roll number yet. Please create a password first.',
+      code: 'PASSWORD_SETUP_REQUIRED',
+    });
+    return;
+  }
+
+  const cred = credSnap.data()!;
+  if (cred.active === false) {
+    res.status(403).json({ error: 'This student account is suspended by Admin.' });
+    return;
+  }
+  if (!verifyPassword(password, String(cred.passwordHash))) {
+    res.status(401).json({ error: 'Invalid roll number or password.' });
+    return;
+  }
+
+  const uid = String(cred.uid || `mmmut_${roll}`);
+  const fullName = String(dir.fullName);
+  const branch = String(dir.branch);
+  const section = String(dir.section);
+
+  await ensureFirebaseAuthStudentUser(uid, fullName);
+  const assignedRole = await resolveStudentRoleAndPersist(uid, roll, dir);
+  const customToken = await adminAuth.createCustomToken(uid, {
+    roll,
+    branch,
+    section,
+    role: assignedRole,
   });
 
   res.json({
     ok: true,
     roll,
-    email: expectedEmail,
     customToken,
+    student: {
+      username: roll,
+      fullName,
+      branch,
+      section,
+      batch: String(dir.batch),
+      gender: String(dir.gender || 'male'),
+    },
   });
+});
+
+export const updateSectionGeofence = onRequest({ cors: true }, async (req, res) => {
+  if (req.method !== 'POST' && req.method !== 'PUT' && req.method !== 'PATCH') {
+    res.status(405).json({ error: 'Method not allowed.' });
+    return;
+  }
+
+  const authHeader = String(req.headers.authorization || '');
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!idToken) {
+    res.status(401).json({ error: 'Firebase ID token is required.' });
+    return;
+  }
+
+  let decoded: Awaited<ReturnType<typeof adminAuth.verifyIdToken>>;
+  try {
+    decoded = await adminAuth.verifyIdToken(idToken);
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired Firebase authentication token.' });
+    return;
+  }
+
+  const uid = decoded.uid;
+  const branch = String(req.body?.branch || '').trim();
+  const branchId = branchToFirestoreId(branch);
+  if (!branch || !branchId) {
+    res.status(400).json({ error: 'Valid branch & section is required.' });
+    return;
+  }
+
+  const userSnap = await db.collection('users').doc(uid).get();
+  const adminSnap = await db.collection('admins').doc(uid).get();
+  const isAdmin = adminSnap.exists || decoded.role === 'admin';
+  const userData = userSnap.exists ? userSnap.data()! : null;
+
+  let actorRole: 'admin' | 'MAIN_CR' | 'CO_CR' | 'GIRL_CR' | null = isAdmin ? 'admin' : null;
+  const actorId = isAdmin ? uid : String(userData?.roll || uid);
+  const actorName = isAdmin ? 'Admin' : String(userData?.fullName || uid);
+
+  if (!isAdmin) {
+    if (!userData || userData.branchId !== branchId) {
+      res.status(403).json({ error: 'Cannot modify geofences outside your assigned section.' });
+      return;
+    }
+    const rosterSnap = await db.collection('crRosters').doc(branchId).get();
+    if (!rosterSnap.exists) {
+      res.status(403).json({ error: 'Section CR roster not configured.' });
+      return;
+    }
+    const roster = rosterSnap.data()!;
+    const roll = String(userData.roll || '');
+    if (roster.mainCrRoll === roll && roster.mainCrActive && roster.mainCrCanGeofence) {
+      actorRole = 'MAIN_CR';
+    } else if (roster.coCrRoll === roll && roster.coCrActive && roster.coCrCanGeofence) {
+      actorRole = 'CO_CR';
+    } else if (roster.girlCrRoll === roll && roster.girlCrActive && roster.girlCrCanGeofence) {
+      actorRole = 'GIRL_CR';
+    }
+  }
+
+  if (!actorRole) {
+    res.status(403).json({ error: 'Students do not have permission to modify geofence settings.' });
+    return;
+  }
+
+  const geoRef = db.collection('sectionGeofences').doc(branchId);
+  const existingSnap = await geoRef.get();
+  const prev = existingSnap.exists ? existingSnap.data()! : null;
+
+  const nextEnabled =
+    typeof req.body?.enabled === 'boolean' ? req.body.enabled : prev ? Boolean(prev.enabled) : true;
+  const nextZoneCount = Number.isFinite(Number(req.body?.zoneCount))
+    ? Math.max(0, Number(req.body.zoneCount))
+    : prev
+      ? Number(prev.zoneCount || 0)
+      : 0;
+  const nextGlobalEnabled =
+    isAdmin && typeof req.body?.globalEnabled === 'boolean'
+      ? req.body.globalEnabled
+      : prev
+        ? Boolean(prev.globalEnabled)
+        : true;
+
+  const previousValue = prev
+    ? `enabled=${Boolean(prev.enabled)}, zones=${Number(prev.zoneCount || 0)}`
+    : 'unconfigured';
+  const newValue = `enabled=${nextEnabled}, zones=${nextZoneCount}`;
+
+  await geoRef.set(
+    {
+      branchId,
+      branch,
+      enabled: nextEnabled,
+      globalEnabled: nextGlobalEnabled,
+      zoneCount: nextZoneCount,
+      updatedByRole: actorRole,
+      updatedById: actorId,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  await db.collection('geofenceLogs').add({
+    userId: actorId,
+    userName: actorName,
+    role: actorRole,
+    branchId,
+    action: String(req.body?.action || 'SECTION_GEOFENCE_UPDATE').slice(0, 64),
+    previousValue,
+    newValue,
+    details: String(
+      req.body?.details || `Updated ${branch} geofence settings (${previousValue} -> ${newValue}).`
+    ).slice(0, 400),
+    timestamp: FieldValue.serverTimestamp(),
+  });
+
+  res.json({ ok: true, branchId, enabled: nextEnabled, zoneCount: nextZoneCount });
 });

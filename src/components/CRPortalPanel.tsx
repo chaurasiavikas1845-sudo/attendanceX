@@ -1527,6 +1527,11 @@ export function CRPortalPanel({
                           </span>
                         </div>
                         <p className="text-[var(--sub)]">{log.details}</p>
+                        {(log.previousValue || log.newValue) && (
+                          <div className="text-[11px] font-mono-tabular text-[var(--muted)]">
+                            {log.previousValue || '—'} → {log.newValue || '—'}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

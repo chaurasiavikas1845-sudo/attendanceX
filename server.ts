@@ -5,13 +5,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import nodemailer from 'nodemailer';
 import { SCHEDULES_BY_BRANCH_SECTION } from './src/data/schedules.ts';
-import {
-  STUDENT_DATABASE,
-  extractSectionFromBranch,
-  getStudentCollegeEmail,
-} from './src/data/students.ts';
+import { STUDENT_DATABASE, extractSectionFromBranch } from './src/data/students.ts';
 import type {
   CRAssignmentPublic,
   CRPosition,
@@ -83,23 +78,14 @@ interface StoredStudentAttendance {
 
 interface StoredStudentAccount {
   roll: string;
-  email: string;
   branch: string;
   section: string;
   fullName: string;
+  passwordHash: string | null;
+  active: boolean;
   firebaseUid?: string | null;
   createdAt: string;
   lastLoginAt: string;
-}
-
-interface StoredOtpChallenge {
-  roll: string;
-  email: string;
-  otpHash: string;
-  expiresAtMs: number;
-  lastSentAtMs: number;
-  sendTimestamps: number[];
-  attempts: number;
 }
 
 interface CRStoreData {
@@ -109,7 +95,6 @@ interface CRStoreData {
   announcements: SectionAnnouncement[];
   studentAttendance: Record<string, StoredStudentAttendance>;
   studentAccounts: Record<string, StoredStudentAccount>;
-  otpChallenges: Record<string, StoredOtpChallenge>;
   geofenceGlobalEnabled: boolean;
   sectionGeofences: Record<string, SectionGeofenceConfig>;
   geofenceLogs: GeofenceActivityLog[];
@@ -148,18 +133,6 @@ interface AuthenticatedRequest extends Request {
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-const OTP_TTL_MS = 5 * 60 * 1000;
-const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
-const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
-const OTP_MAX_SENDS_PER_WINDOW = 5;
-const OTP_MAX_VERIFY_ATTEMPTS = 5;
-
-class EmailServiceNotConfiguredError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'EmailServiceNotConfiguredError';
-  }
-}
 
 function getInitialCRPassword(): string {
   const configured = (process.env.INITIAL_CR_PASSWORD || '').trim();
@@ -314,65 +287,20 @@ function toPollView(poll: StoredPoll, viewerRoll?: string): SectionPollView {
   };
 }
 
-export interface OtpDispatchPayload {
-  roll: string;
-  email: string;
-  otp: string;
-  expiresInSeconds: number;
-}
-
 export interface CreateAppOptions {
   dataFilePath?: string;
-  sendOtpEmail?: (payload: OtpDispatchPayload) => Promise<void>;
 }
 
-async function sendOtpViaConfiguredProvider(payload: OtpDispatchPayload): Promise<void> {
-  const smtpHost = (process.env.SMTP_HOST || '').trim();
-  const smtpUser = (process.env.SMTP_USER || '').trim();
-  const smtpPass = (process.env.SMTP_PASS || '').trim();
-  const smtpPort = Number(process.env.SMTP_PORT || '587');
-  const smtpFrom = (process.env.SMTP_FROM || smtpUser || 'noreply@mmmut.ac.in').trim();
-
-  if (smtpHost && smtpUser && smtpPass) {
-    const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: Number.isFinite(smtpPort) ? smtpPort : 587,
-      secure: smtpPort === 465,
-      auth: { user: smtpUser, pass: smtpPass },
-    });
-    await transporter.sendMail({
-      from: smtpFrom,
-      to: payload.email,
-      subject: 'MMMUT Attendance Tracker — Your 6-Digit Verification OTP',
-      text: `Your 6-digit login code for Roll Number ${payload.roll} (${payload.email}) is ${payload.otp}. This code expires in ${Math.round(payload.expiresInSeconds / 60)} minutes. Do not share this code with anyone.`,
-    });
-    return;
+function getFirebaseFunctionsBaseUrl(): string {
+  const raw = (process.env.FIREBASE_FUNCTIONS_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return '';
   }
-
-  const resendKey = (process.env.RESEND_API_KEY || '').trim();
-  if (resendKey) {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: smtpFrom,
-        to: [payload.email],
-        subject: 'MMMUT Attendance Tracker — Your 6-Digit Verification OTP',
-        text: `Your 6-digit login code for Roll Number ${payload.roll} (${payload.email}) is ${payload.otp}. This code expires in ${Math.round(payload.expiresInSeconds / 60)} minutes.`,
-      }),
-    });
-    if (!res.ok) {
-      throw new Error(`Email provider rejected delivery (${res.status}).`);
-    }
-    return;
-  }
-
-  throw new EmailServiceNotConfiguredError(
-    'Email OTP service is not configured. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS (or RESEND_API_KEY) in environment secrets.'
-  );
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -412,7 +340,6 @@ export function createApp(options: CreateAppOptions = {}) {
       announcements: [],
       studentAttendance: {},
       studentAccounts: {},
-      otpChallenges: {},
       geofenceGlobalEnabled: true,
       sectionGeofences,
       geofenceLogs: [],
@@ -460,15 +387,17 @@ export function createApp(options: CreateAppOptions = {}) {
       if (parsed.studentAccounts && typeof parsed.studentAccounts === 'object') {
         for (const [k, acct] of Object.entries(parsed.studentAccounts)) {
           if (isSafeKey(k) && acct && typeof acct === 'object') {
-            base.studentAccounts[k] = acct;
-          }
-        }
-      }
-      if (parsed.otpChallenges && typeof parsed.otpChallenges === 'object') {
-        const nowMs = Date.now();
-        for (const [k, ch] of Object.entries(parsed.otpChallenges)) {
-          if (isSafeKey(k) && ch && typeof ch === 'object' && Number(ch.expiresAtMs || 0) > nowMs) {
-            base.otpChallenges[k] = ch;
+            base.studentAccounts[k] = {
+              roll: String(acct.roll || k),
+              branch: String(acct.branch || ''),
+              section: String(acct.section || ''),
+              fullName: String(acct.fullName || ''),
+              passwordHash: typeof acct.passwordHash === 'string' ? acct.passwordHash : null,
+              active: acct.active !== false,
+              firebaseUid: typeof acct.firebaseUid === 'string' ? acct.firebaseUid : null,
+              createdAt: String(acct.createdAt || new Date().toISOString()),
+              lastLoginAt: String(acct.lastLoginAt || new Date().toISOString()),
+            };
           }
         }
       }
@@ -658,6 +587,9 @@ export function createApp(options: CreateAppOptions = {}) {
     if (!student || student.branch !== session.branch) {
       return res.status(403).json({ error: 'Invalid student record.' });
     }
+    if (store.studentAccounts[session.roll]?.active === false) {
+      return res.status(403).json({ error: 'This student account is suspended by Admin.' });
+    }
     req.session = session;
     return next();
   };
@@ -693,6 +625,8 @@ export function createApp(options: CreateAppOptions = {}) {
     action: GeofenceLogAction;
     zoneId?: string;
     zoneName?: string;
+    previousValue?: string;
+    newValue?: string;
     details: string;
   }) => {
     const logItem: GeofenceActivityLog = {
@@ -704,6 +638,8 @@ export function createApp(options: CreateAppOptions = {}) {
       action: entry.action,
       zoneId: entry.zoneId,
       zoneName: entry.zoneName,
+      previousValue: entry.previousValue,
+      newValue: entry.newValue,
       details: entry.details,
       timestamp: new Date().toISOString(),
       acknowledgedByAdmin: entry.role === 'admin',
@@ -818,6 +754,108 @@ export function createApp(options: CreateAppOptions = {}) {
       gender: student.gender,
       matchesBranch: branch ? student.branch === branch : true,
     });
+  });
+
+  app.get('/api/admin/attendance', requireAdmin, (req, res) => {
+    const branchFilter = req.query.branch ? String(req.query.branch).trim() : '';
+    const allEntries = Object.entries(STUDENT_DATABASE)
+      .filter(([, s]) => !branchFilter || s.branch === branchFilter)
+      .sort(([a], [b]) => a.localeCompare(b));
+
+    let syncedStudentsCount = 0;
+    let below75Count = 0;
+    let pctSum = 0;
+
+    const students = allEntries.map(([roll, s]) => {
+      const rec = store.studentAttendance[roll];
+      const acct = store.studentAccounts[roll];
+      const attendedCredits = rec ? rec.attendedCredits : 0;
+      const conductedCredits = rec ? rec.conductedCredits : 0;
+      const percentage =
+        conductedCredits > 0 ? Math.round((attendedCredits / conductedCredits) * 1000) / 10 : 0;
+      if (rec) {
+        syncedStudentsCount += 1;
+        pctSum += percentage;
+        if (conductedCredits > 0 && percentage < 75) {
+          below75Count += 1;
+        }
+      }
+      return {
+        roll,
+        fullName: s.fullName,
+        branch: s.branch,
+        section: s.section || extractSectionFromBranch(s.branch),
+        batch: s.batch,
+        gender: s.gender,
+        hasPassword: Boolean(acct?.passwordHash),
+        active: acct ? acct.active !== false : true,
+        attendedCredits,
+        conductedCredits,
+        percentage,
+        lastSyncedAt: rec ? rec.lastSyncedAt : null,
+      };
+    });
+
+    return res.json({
+      selectedBranch: branchFilter || null,
+      totalRegisteredStudents: allEntries.length,
+      syncedStudentsCount,
+      below75Count,
+      averagePercentage:
+        syncedStudentsCount > 0 ? Math.round((pctSum / syncedStudentsCount) * 10) / 10 : 0,
+      students,
+    });
+  });
+
+  app.patch('/api/admin/students/status', requireAdmin, (req, res) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const active = Boolean(req.body?.active);
+    const student = STUDENT_DATABASE[roll];
+    if (!roll || !isSafeKey(roll) || !student) {
+      return res.status(404).json({ error: 'Student roll number not found in database.' });
+    }
+    const existing = store.studentAccounts[roll];
+    const nowIso = new Date().toISOString();
+    store.studentAccounts[roll] = {
+      roll,
+      branch: student.branch,
+      section: student.section || extractSectionFromBranch(student.branch),
+      fullName: student.fullName,
+      passwordHash: existing?.passwordHash ?? null,
+      active,
+      firebaseUid: existing?.firebaseUid ?? null,
+      createdAt: existing?.createdAt || nowIso,
+      lastLoginAt: existing?.lastLoginAt || nowIso,
+    };
+    if (!active) {
+      for (const [tok, sess] of sessions.entries()) {
+        if (sess.role === 'student' && sess.roll === roll) {
+          sessions.delete(tok);
+        }
+      }
+    }
+    saveStore();
+    return res.json({ ok: true, roll, active });
+  });
+
+  app.post('/api/admin/students/reset-password', requireAdmin, (req, res) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const student = STUDENT_DATABASE[roll];
+    if (!roll || !isSafeKey(roll) || !student) {
+      return res.status(404).json({ error: 'Student roll number not found in database.' });
+    }
+    const existing = store.studentAccounts[roll];
+    if (existing) {
+      existing.passwordHash = null;
+      existing.lastLoginAt = new Date().toISOString();
+    }
+    for (const [tok, sess] of sessions.entries()) {
+      if (sess.role === 'student' && sess.roll === roll) {
+        sessions.delete(tok);
+      }
+    }
+    saveStore();
+    return res.json({ ok: true, roll });
   });
 
   app.put('/api/admin/cr/assign', requireAdmin, (req, res) => {
@@ -1011,6 +1049,7 @@ export function createApp(options: CreateAppOptions = {}) {
     if (typeof req.body?.enabled !== 'boolean') {
       return res.status(400).json({ error: 'Boolean "enabled" flag is required.' });
     }
+    const prevGlobal = store.geofenceGlobalEnabled;
     store.geofenceGlobalEnabled = req.body.enabled;
     appendGeofenceLog({
       userId: 'admin',
@@ -1018,6 +1057,8 @@ export function createApp(options: CreateAppOptions = {}) {
       role: 'admin',
       branch: 'ALL SECTIONS',
       action: 'GLOBAL_TOGGLE',
+      previousValue: `globalEnabled=${prevGlobal}`,
+      newValue: `globalEnabled=${store.geofenceGlobalEnabled}`,
       details: `Global geofencing ${store.geofenceGlobalEnabled ? 'enabled' : 'disabled'} by Admin.`,
     });
     saveStore();
@@ -1033,6 +1074,7 @@ export function createApp(options: CreateAppOptions = {}) {
       return res.status(400).json({ error: 'Boolean "enabled" flag is required.' });
     }
     const cfg = getSectionGeofence(branch);
+    const prevEnabled = cfg.enabled;
     cfg.enabled = req.body.enabled;
     cfg.updatedAt = new Date().toISOString();
     cfg.updatedByRole = 'admin';
@@ -1044,6 +1086,8 @@ export function createApp(options: CreateAppOptions = {}) {
       role: 'admin',
       branch,
       action: 'SECTION_TOGGLE',
+      previousValue: `enabled=${prevEnabled}`,
+      newValue: `enabled=${cfg.enabled}`,
       details: `Section geofencing ${cfg.enabled ? 'enabled' : 'disabled'} by Admin override.`,
     });
     saveStore();
@@ -1081,6 +1125,11 @@ export function createApp(options: CreateAppOptions = {}) {
       return res.status(400).json({ error: coordCheck.error });
     }
 
+    const prevSnapshot = existing
+      ? `lat=${existing.lat ?? 'unset'}, lng=${existing.lng ?? 'unset'}, radius=${existing.radius}m`
+      : 'uncreated';
+    const nextSnapshot = `lat=${coordCheck.lat ?? 'unset'}, lng=${coordCheck.lng ?? 'unset'}, radius=${coordCheck.radius}m`;
+
     const isCreate = !existing;
     cfg.zones[zoneId] = {
       id: zoneId,
@@ -1104,7 +1153,9 @@ export function createApp(options: CreateAppOptions = {}) {
       action: isCreate ? 'ZONE_CREATE' : 'ZONE_UPDATE',
       zoneId,
       zoneName: name,
-      details: `${isCreate ? 'Created' : 'Overrode'} zone "${name}" (lat: ${coordCheck.lat ?? 'unset'}, lng: ${coordCheck.lng ?? 'unset'}, radius: ${coordCheck.radius}m).`,
+      previousValue: prevSnapshot,
+      newValue: nextSnapshot,
+      details: `${isCreate ? 'Created' : 'Overrode'} zone "${name}" (${nextSnapshot}).`,
     });
     saveStore();
     return res.json({ section: cfg, zone: cfg.zones[zoneId] });
@@ -1122,6 +1173,7 @@ export function createApp(options: CreateAppOptions = {}) {
       return res.status(404).json({ error: 'Geofence zone not found.' });
     }
 
+    const prevSnapshot = `lat=${target.lat ?? 'unset'}, lng=${target.lng ?? 'unset'}, radius=${target.radius}m`;
     let actionDetail = '';
     if (target.isCustom) {
       delete cfg.zones[zoneId];
@@ -1144,6 +1196,8 @@ export function createApp(options: CreateAppOptions = {}) {
       action: 'ZONE_DELETE',
       zoneId,
       zoneName: target.name,
+      previousValue: prevSnapshot,
+      newValue: target.isCustom ? 'deleted' : `lat=unset, lng=unset, radius=${target.radius}m`,
       details: actionDetail,
     });
     saveStore();
@@ -1504,6 +1558,7 @@ export function createApp(options: CreateAppOptions = {}) {
         return res.status(400).json({ error: 'Boolean "enabled" flag is required.' });
       }
       const cfg = getSectionGeofence(cr.branch);
+      const prevEnabled = cfg.enabled;
       cfg.enabled = req.body.enabled;
       cfg.updatedAt = new Date().toISOString();
       cfg.updatedByRole = cr.position;
@@ -1516,6 +1571,8 @@ export function createApp(options: CreateAppOptions = {}) {
         role: cr.position,
         branch: cr.branch,
         action: 'SECTION_TOGGLE',
+        previousValue: `enabled=${prevEnabled}`,
+        newValue: `enabled=${cfg.enabled}`,
         details: `Section geofencing ${cfg.enabled ? 'enabled' : 'disabled'} by ${cr.fullName} (${cr.position}).`,
       });
       saveStore();
@@ -1562,6 +1619,11 @@ export function createApp(options: CreateAppOptions = {}) {
         return res.status(400).json({ error: coordCheck.error });
       }
 
+      const prevSnapshot = existing
+        ? `lat=${existing.lat ?? 'unset'}, lng=${existing.lng ?? 'unset'}, radius=${existing.radius}m`
+        : 'uncreated';
+      const nextSnapshot = `lat=${coordCheck.lat ?? 'unset'}, lng=${coordCheck.lng ?? 'unset'}, radius=${coordCheck.radius}m`;
+
       const isCreate = !existing;
       cfg.zones[zoneId] = {
         id: zoneId,
@@ -1585,7 +1647,9 @@ export function createApp(options: CreateAppOptions = {}) {
         action: isCreate ? 'ZONE_CREATE' : 'ZONE_UPDATE',
         zoneId,
         zoneName: name,
-        details: `${isCreate ? 'Created' : 'Updated'} zone "${name}" (lat: ${coordCheck.lat ?? 'unset'}, lng: ${coordCheck.lng ?? 'unset'}, radius: ${coordCheck.radius}m).`,
+        previousValue: prevSnapshot,
+        newValue: nextSnapshot,
+        details: `${isCreate ? 'Created' : 'Updated'} zone "${name}" (${nextSnapshot}).`,
       });
       saveStore();
       return res.json({ config: cfg, zone: cfg.zones[zoneId] });
@@ -1615,6 +1679,9 @@ export function createApp(options: CreateAppOptions = {}) {
       }
 
       const cfg = getSectionGeofence(cr.branch);
+      const prevCalibratedCount = Object.values(cfg.zones).filter(
+        (z) => z.lat !== null && z.lng !== null
+      ).length;
       for (const [zid, z] of Object.entries(cfg.zones)) {
         cfg.zones[zid] = {
           ...z,
@@ -1634,6 +1701,8 @@ export function createApp(options: CreateAppOptions = {}) {
         role: cr.position,
         branch: cr.branch,
         action: 'CALIBRATE_ALL',
+        previousValue: `${prevCalibratedCount} calibrated zone(s)`,
+        newValue: `all ${Object.keys(cfg.zones).length} zones -> (${coordCheck.lat}, ${coordCheck.lng})`,
         details: `Calibrated all ${Object.keys(cfg.zones).length} section zones to (${coordCheck.lat}, ${coordCheck.lng}).`,
       });
       saveStore();
@@ -1664,6 +1733,7 @@ export function createApp(options: CreateAppOptions = {}) {
         return res.status(404).json({ error: 'Geofence zone not found.' });
       }
 
+      const prevSnapshot = `lat=${target.lat ?? 'unset'}, lng=${target.lng ?? 'unset'}, radius=${target.radius}m`;
       let actionDetail = '';
       if (target.isCustom) {
         delete cfg.zones[zoneId];
@@ -1686,6 +1756,8 @@ export function createApp(options: CreateAppOptions = {}) {
         action: 'ZONE_DELETE',
         zoneId,
         zoneName: target.name,
+        previousValue: prevSnapshot,
+        newValue: target.isCustom ? 'deleted' : `lat=unset, lng=unset, radius=${target.radius}m`,
         details: actionDetail,
       });
       saveStore();
@@ -1693,7 +1765,7 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   );
 
-  // ==================== STUDENT ROLL EMAIL OTP AUTHENTICATION ====================
+  // ==================== STUDENT ROLL NUMBER + PASSWORD AUTHENTICATION ====================
 
   app.get('/api/auth/student/lookup', (req, res) => {
     const roll = String(req.query.roll || '').trim().toLowerCase();
@@ -1703,10 +1775,17 @@ export function createApp(options: CreateAppOptions = {}) {
     const student = STUDENT_DATABASE[roll];
     if (!student) {
       return res.status(404).json({
-        error: 'Roll number not found in registered MMMUT student database. Unregistered students cannot log in.',
+        error: 'Roll number not found in registered MMMUT student database.',
       });
     }
-    const email = getStudentCollegeEmail(roll);
+    const acct = store.studentAccounts[roll];
+    const active = acct ? acct.active !== false : true;
+    if (!active) {
+      return res.status(403).json({
+        error: 'This student account is suspended by Admin.',
+        code: 'STUDENT_SUSPENDED',
+      });
+    }
     const section = student.section || extractSectionFromBranch(student.branch);
     return res.json({
       roll,
@@ -1715,13 +1794,17 @@ export function createApp(options: CreateAppOptions = {}) {
       section,
       batch: student.batch,
       gender: student.gender,
-      email,
-      accountBound: Boolean(store.studentAccounts[roll]),
+      hasPassword: Boolean(acct?.passwordHash),
+      active,
     });
   });
 
-  const handleSendOtp = async (req: Request, res: Response) => {
+  app.post('/api/auth/student/register', async (req, res) => {
     const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const confirmPassword = String(req.body?.confirmPassword || '');
+    const firebaseUid = req.body?.firebaseUid ? String(req.body.firebaseUid).trim() : null;
+
     if (!roll || !isSafeKey(roll) || !/^[a-z0-9_-]{4,32}$/.test(roll)) {
       return res.status(400).json({ error: 'Valid university roll number is required.' });
     }
@@ -1731,147 +1814,29 @@ export function createApp(options: CreateAppOptions = {}) {
         error: 'Roll number is not registered in the verified student database.',
       });
     }
-
-    const expectedEmail = getStudentCollegeEmail(roll);
-    if (req.body?.email && String(req.body.email).trim().toLowerCase() !== expectedEmail) {
-      return res.status(400).json({
-        error: 'College email is fixed to rollnumber@mmmut.ac.in and cannot be modified.',
-      });
-    }
-
-    const nowMs = Date.now();
-    const existing = store.otpChallenges[roll];
-    let recentSends: number[] = [];
-
-    if (existing) {
-      if (nowMs - existing.lastSentAtMs < OTP_RESEND_COOLDOWN_MS) {
-        const retryAfterSeconds = Math.ceil(
-          (OTP_RESEND_COOLDOWN_MS - (nowMs - existing.lastSentAtMs)) / 1000
-        );
-        return res.status(429).json({
-          error: `Please wait ${retryAfterSeconds}s before resending OTP.`,
-          retryAfterSeconds,
-          code: 'OTP_RESEND_COOLDOWN',
-        });
-      }
-      recentSends = (existing.sendTimestamps || []).filter(
-        (ts) => nowMs - ts < OTP_RATE_WINDOW_MS
-      );
-      if (recentSends.length >= OTP_MAX_SENDS_PER_WINDOW) {
-        return res.status(429).json({
-          error: 'OTP resend limit reached. Please wait 15 minutes before trying again.',
-          code: 'OTP_RATE_LIMIT',
-        });
-      }
-    }
-
-    const otp = crypto.randomInt(100000, 1000000).toString();
-    const expiresInSeconds = OTP_TTL_MS / 1000;
-
-    try {
-      const dispatcher = options.sendOtpEmail || sendOtpViaConfiguredProvider;
-      await dispatcher({
-        roll,
-        email: expectedEmail,
-        otp,
-        expiresInSeconds,
-      });
-    } catch (err) {
-      if (err instanceof EmailServiceNotConfiguredError) {
-        return res.status(503).json({
-          error: err.message,
-          code: 'EMAIL_SERVICE_UNCONFIGURED',
-        });
-      }
-      return res.status(502).json({
-        error: 'Failed to send verification OTP email. Please check email service settings.',
-      });
-    }
-
-    store.otpChallenges[roll] = {
-      roll,
-      email: expectedEmail,
-      otpHash: hashPassword(otp),
-      expiresAtMs: nowMs + OTP_TTL_MS,
-      lastSentAtMs: nowMs,
-      sendTimestamps: [...recentSends, nowMs],
-      attempts: 0,
-    };
-    saveStore();
-
-    return res.json({
-      ok: true,
-      roll,
-      email: expectedEmail,
-      expiresInSeconds,
-      resendCooldownSeconds: OTP_RESEND_COOLDOWN_MS / 1000,
-    });
-  };
-
-  app.post('/api/auth/otp/send', handleSendOtp);
-  app.post('/api/auth/otp/resend', handleSendOtp);
-
-  app.post('/api/auth/otp/verify', (req, res) => {
-    const roll = String(req.body?.roll || '').trim().toLowerCase();
-    const otp = String(req.body?.otp || '').trim();
-    const firebaseUid = req.body?.firebaseUid ? String(req.body.firebaseUid).trim() : null;
-
-    if (!roll || !isSafeKey(roll)) {
-      return res.status(400).json({ error: 'Valid roll number is required.' });
-    }
-    const student = STUDENT_DATABASE[roll];
-    if (!student) {
-      return res.status(404).json({
-        error: 'Roll number is not registered in the verified student database.',
-      });
-    }
-    if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({ error: 'Enter the 6-digit OTP sent to your college email.' });
-    }
-
-    const challenge = store.otpChallenges[roll];
-    if (!challenge) {
-      return res.status(400).json({ error: 'No active OTP found. Request a new 6-digit OTP.' });
-    }
-
-    const nowMs = Date.now();
-    if (nowMs > challenge.expiresAtMs) {
-      delete store.otpChallenges[roll];
-      saveStore();
-      return res.status(400).json({
-        error: 'Your OTP has expired. Please request a new code.',
-        code: 'OTP_EXPIRED',
-      });
-    }
-
-    if (challenge.attempts >= OTP_MAX_VERIFY_ATTEMPTS) {
-      delete store.otpChallenges[roll];
-      saveStore();
-      return res.status(429).json({
-        error: 'Too many incorrect OTP attempts. Please request a fresh OTP.',
-        code: 'OTP_ATTEMPTS_EXCEEDED',
-      });
-    }
-
-    if (!verifyPassword(otp, challenge.otpHash)) {
-      challenge.attempts += 1;
-      saveStore();
-      return res.status(401).json({ error: 'Incorrect 6-digit OTP. Please try again.' });
-    }
-
-    // One roll number must belong to at most one bound Firebase account when linked
     const existingAcct = store.studentAccounts[roll];
-    if (
-      existingAcct &&
-      firebaseUid &&
-      existingAcct.firebaseUid &&
-      existingAcct.firebaseUid !== firebaseUid
-    ) {
+    if (existingAcct?.active === false) {
+      return res.status(403).json({ error: 'This student account is suspended by Admin.' });
+    }
+    if (existingAcct?.passwordHash) {
       return res.status(409).json({
-        error: 'This roll number is already associated with another student account.',
+        error: 'Password is already created for this roll number. Please sign in with your password.',
+        code: 'PASSWORD_ALREADY_SET',
       });
     }
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({ error: 'Passwords do not match.' });
+    }
+
     if (firebaseUid) {
+      if (existingAcct?.firebaseUid && existingAcct.firebaseUid !== firebaseUid) {
+        return res.status(409).json({
+          error: 'This roll number is already associated with another Firebase account.',
+        });
+      }
       const boundElsewhere = Object.values(store.studentAccounts).find(
         (acct) => acct.roll !== roll && acct.firebaseUid === firebaseUid
       );
@@ -1882,17 +1847,148 @@ export function createApp(options: CreateAppOptions = {}) {
       }
     }
 
-    delete store.otpChallenges[roll];
-    const nowIso = new Date().toISOString();
-    const email = getStudentCollegeEmail(roll);
-    const section = student.section || extractSectionFromBranch(student.branch);
+    let customToken: string | null = null;
+    const functionsUrl = getFirebaseFunctionsBaseUrl();
+    if (functionsUrl) {
+      try {
+        const cfRes = await fetch(`${functionsUrl}/registerStudentAccount`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roll, password }),
+        });
+        const cfBody = (await cfRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          customToken?: string;
+          error?: string;
+        };
+        if (!cfRes.ok || !cfBody.ok) {
+          return res.status(cfRes.status).json(cfBody);
+        }
+        customToken = typeof cfBody.customToken === 'string' ? cfBody.customToken : null;
+      } catch {
+        return res.status(502).json({ error: 'Unable to reach Firebase Authentication backend.' });
+      }
+    }
 
+    const section = student.section || extractSectionFromBranch(student.branch);
+    const nowIso = new Date().toISOString();
     store.studentAccounts[roll] = {
       roll,
-      email,
       branch: student.branch,
       section,
       fullName: student.fullName,
+      passwordHash: hashPassword(password),
+      active: true,
+      firebaseUid: firebaseUid ?? existingAcct?.firebaseUid ?? null,
+      createdAt: existingAcct?.createdAt || nowIso,
+      lastLoginAt: nowIso,
+    };
+    saveStore();
+
+    const token = issueToken({
+      role: 'student',
+      roll,
+      branch: student.branch,
+    });
+
+    return res.status(201).json({
+      token,
+      customToken,
+      student: {
+        username: roll,
+        fullName: student.fullName,
+        branch: student.branch,
+        section,
+        batch: student.batch,
+        gender: student.gender,
+      },
+    });
+  });
+
+  app.post('/api/auth/student/login', async (req, res) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const firebaseUid = req.body?.firebaseUid ? String(req.body.firebaseUid).trim() : null;
+
+    if (!roll || !isSafeKey(roll) || !/^[a-z0-9_-]{4,32}$/.test(roll)) {
+      return res.status(400).json({ error: 'Valid university roll number is required.' });
+    }
+    const student = STUDENT_DATABASE[roll];
+    if (!student) {
+      return res.status(404).json({
+        error: 'Roll number is not registered in the verified student database.',
+      });
+    }
+    const existingAcct = store.studentAccounts[roll];
+    if (existingAcct?.active === false) {
+      return res.status(403).json({
+        error: 'This student account is suspended by Admin.',
+        code: 'STUDENT_SUSPENDED',
+      });
+    }
+    if (!password) {
+      return res.status(400).json({ error: 'Password is required.' });
+    }
+
+    let customToken: string | null = null;
+    const functionsUrl = getFirebaseFunctionsBaseUrl();
+    if (functionsUrl) {
+      try {
+        const cfRes = await fetch(`${functionsUrl}/loginStudentWithPassword`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roll, password }),
+        });
+        const cfBody = (await cfRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          customToken?: string;
+          error?: string;
+          code?: string;
+        };
+        if (!cfRes.ok || !cfBody.ok) {
+          return res.status(cfRes.status).json(cfBody);
+        }
+        customToken = typeof cfBody.customToken === 'string' ? cfBody.customToken : null;
+      } catch {
+        return res.status(502).json({ error: 'Unable to reach Firebase Authentication backend.' });
+      }
+    } else {
+      if (!existingAcct?.passwordHash) {
+        return res.status(400).json({
+          error: 'No password has been set for this roll number yet. Please create your password first.',
+          code: 'PASSWORD_SETUP_REQUIRED',
+        });
+      }
+      if (!verifyPassword(password, existingAcct.passwordHash)) {
+        return res.status(401).json({ error: 'Incorrect roll number or password.' });
+      }
+    }
+
+    if (firebaseUid) {
+      if (existingAcct?.firebaseUid && existingAcct.firebaseUid !== firebaseUid) {
+        return res.status(409).json({
+          error: 'This roll number is already associated with another Firebase account.',
+        });
+      }
+      const boundElsewhere = Object.values(store.studentAccounts).find(
+        (acct) => acct.roll !== roll && acct.firebaseUid === firebaseUid
+      );
+      if (boundElsewhere) {
+        return res.status(409).json({
+          error: `This Firebase account is already bound to roll number ${boundElsewhere.roll}.`,
+        });
+      }
+    }
+
+    const section = student.section || extractSectionFromBranch(student.branch);
+    const nowIso = new Date().toISOString();
+    store.studentAccounts[roll] = {
+      roll,
+      branch: student.branch,
+      section,
+      fullName: student.fullName,
+      passwordHash: existingAcct?.passwordHash ?? hashPassword(password),
+      active: true,
       firebaseUid: firebaseUid ?? existingAcct?.firebaseUid ?? null,
       createdAt: existingAcct?.createdAt || nowIso,
       lastLoginAt: nowIso,
@@ -1907,6 +2003,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
     return res.json({
       token,
+      customToken,
       student: {
         username: roll,
         fullName: student.fullName,
@@ -1914,9 +2011,34 @@ export function createApp(options: CreateAppOptions = {}) {
         section,
         batch: student.batch,
         gender: student.gender,
-        email,
       },
     });
+  });
+
+  app.post('/api/auth/student/change-password', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const currentPassword = String(req.body?.currentPassword || '');
+    const newPassword = String(req.body?.newPassword || '');
+    const confirmPassword = String(req.body?.confirmPassword || '');
+
+    const acct = store.studentAccounts[session.roll];
+    if (!acct?.passwordHash || !verifyPassword(currentPassword, acct.passwordHash)) {
+      return res.status(401).json({ error: 'Current password is incorrect.' });
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ error: 'New password must differ from current password.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'Passwords do not match.' });
+    }
+
+    acct.passwordHash = hashPassword(newPassword);
+    acct.lastLoginAt = new Date().toISOString();
+    saveStore();
+    return res.json({ ok: true });
   });
 
   app.post('/api/auth/student/firebase-link', requireStudentSession, (req: AuthenticatedRequest, res) => {
@@ -1944,10 +2066,11 @@ export function createApp(options: CreateAppOptions = {}) {
     const nowIso = new Date().toISOString();
     store.studentAccounts[session.roll] = {
       roll: session.roll,
-      email: getStudentCollegeEmail(session.roll),
       branch: session.branch,
       section: student?.section || extractSectionFromBranch(session.branch),
       fullName: student?.fullName || session.roll,
+      passwordHash: existing?.passwordHash ?? null,
+      active: existing ? existing.active !== false : true,
       firebaseUid,
       createdAt: existing?.createdAt || nowIso,
       lastLoginAt: nowIso,

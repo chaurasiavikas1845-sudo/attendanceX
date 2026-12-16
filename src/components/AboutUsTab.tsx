@@ -1,11 +1,10 @@
-import { Building2, Cloud, Code2, Info, ShieldCheck, UserCheck } from 'lucide-react';
+import { Building2, Cloud, Code2, Info, ShieldCheck } from 'lucide-react';
 import type { StudentProfile } from '../types/attendance';
 
 interface AboutUsTabProps {
   user: StudentProfile;
   firebaseConnected: boolean;
-  firebaseEmail: string | null;
-  onConnectFirebaseSync: () => Promise<void>;
+  onSyncFirestoreNow: () => Promise<void>;
 }
 
 const APP_VERSION = 'v2.1.0';
@@ -13,8 +12,7 @@ const APP_VERSION = 'v2.1.0';
 export function AboutUsTab({
   user,
   firebaseConnected,
-  firebaseEmail,
-  onConnectFirebaseSync,
+  onSyncFirestoreNow,
 }: AboutUsTabProps) {
   return (
     <div className="space-y-6">
@@ -51,7 +49,7 @@ export function AboutUsTab({
               {user.fullName}
             </div>
             <div className="text-[11px] font-mono-tabular text-[var(--on-hero-muted)] truncate">
-              {user.email}
+              Roll No {user.username}
             </div>
           </div>
 
@@ -60,16 +58,20 @@ export function AboutUsTab({
             <div className="text-sm font-semibold text-[var(--on-hero)] truncate">
               {user.branch}
             </div>
-            <div className="text-[11px] text-[var(--on-hero-muted)]">Batch {user.batch}</div>
+            <div className="text-[11px] text-[var(--on-hero-muted)]">
+              Section {user.section} · Batch {user.batch}
+            </div>
           </div>
 
           <div className="ios-glass-tile p-4 space-y-1">
             <div className="text-[11px] text-[var(--on-hero-muted)]">Firebase Cloud Sync</div>
             <div className="text-sm font-semibold text-[var(--on-hero)]">
-              {firebaseConnected ? 'Connected' : 'Not Linked'}
+              {firebaseConnected ? 'Connected' : 'Backend Session Active'}
             </div>
             <div className="text-[11px] text-[var(--on-hero-muted)] truncate">
-              {firebaseEmail || 'Optional cross-device Firestore backup'}
+              {firebaseConnected
+                ? 'Synced via Firebase Authentication'
+                : 'Roll Number & Password session verified'}
             </div>
           </div>
         </div>
@@ -105,13 +107,13 @@ export function AboutUsTab({
           </div>
           <div className="ios-well p-4 space-y-2 text-xs text-[var(--sub)] leading-relaxed">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-[var(--text)] text-sm">Developer</span>
+              <span className="font-semibold text-[var(--text)] text-sm">Project Info</span>
               <span className="font-mono-tabular text-[var(--accent-ink)] font-semibold">
                 {APP_VERSION}
               </span>
             </div>
             <p>Developed &amp; maintained by Vikas Chaurasia for MMMUT campus attendance workflows.</p>
-            <p className="font-mono-tabular text-[var(--text)]">chaurasia.vikas1845@gmail.com</p>
+            <p>Built for desktop and Android browsers with section-level GPS geofencing.</p>
           </div>
         </section>
       </div>
@@ -120,10 +122,10 @@ export function AboutUsTab({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
             <ShieldCheck className="w-4 h-4 text-[var(--safe)]" aria-hidden="true" />
-            <span>Role-Based Security &amp; Firebase Sync</span>
+            <span>Role-Based Security &amp; Attendance Sync</span>
           </div>
           <p className="text-xs text-[var(--muted)] leading-relaxed max-w-2xl">
-            Student login is verified using college roll-number email OTP ({'@'}mmmut.ac.in).
+            Student sign-in uses verified college Roll Number and personal Password credentials.
             Classroom and laboratory GPS geofences can only be configured by Admin and assigned
             section Class Representatives.
           </p>
@@ -131,20 +133,11 @@ export function AboutUsTab({
 
         <button
           type="button"
-          onClick={onConnectFirebaseSync}
+          onClick={onSyncFirestoreNow}
           className="ios-btn ios-btn-charcoal shrink-0 px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2"
         >
-          {firebaseConnected ? (
-            <>
-              <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Sync Now to Firestore</span>
-            </>
-          ) : (
-            <>
-              <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Link Firebase Cloud Sync</span>
-            </>
-          )}
+          <Cloud className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Sync Attendance Backup</span>
         </button>
       </section>
     </div>

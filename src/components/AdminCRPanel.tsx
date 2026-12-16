@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   Bell,
   CheckCircle2,
   Crosshair,
@@ -27,6 +28,7 @@ import {
   acknowledgeAdminGeofenceLogs,
   assignCRSlot,
   deleteAdminGeofenceZone,
+  fetchAdminAttendance,
   fetchAdminBranches,
   fetchAdminGeofences,
   getAdminStatus,
@@ -34,15 +36,18 @@ import {
   logoutAdmin,
   lookupStudentForAdmin,
   removeCRSlot,
+  resetAdminStudentPassword,
   resetCRPassword,
   setupAdminPasscode,
   toggleAdminSectionGeofence,
   toggleGlobalGeofence,
+  updateAdminStudentStatus,
   updateCRGeofencePermission,
   updateCRSlotStatus,
   upsertAdminGeofenceZone,
 } from '../services/crApi';
 import type {
+  AdminAttendanceOverview,
   CRPosition,
   GeofenceActivityLog,
   SectionCRRoster,
@@ -77,7 +82,7 @@ interface AdminZoneDraft {
   radius: number;
 }
 
-type AdminSubTab = 'assignments' | 'geofences';
+type AdminSubTab = 'assignments' | 'geofences' | 'attendance';
 
 export function AdminCRPanel({
   defaultBranch,
@@ -125,6 +130,14 @@ export function AdminCRPanel({
   const [newZoneRadius, setNewZoneRadius] = useState(40);
   const [logFilter, setLogFilter] = useState<'all' | 'branch' | 'cr'>('all');
   const [geofenceBusy, setGeofenceBusy] = useState(false);
+
+  // Admin all-section attendance monitoring state
+  const [attendanceOverview, setAttendanceOverview] = useState<AdminAttendanceOverview | null>(null);
+  const [attendanceScope, setAttendanceScope] = useState<'branch' | 'all'>('branch');
+  const [attendanceSearch, setAttendanceSearch] = useState('');
+  const [onlyBelow75, setOnlyBelow75] = useState(false);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [studentActionBusy, setStudentActionBusy] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -210,11 +223,35 @@ export function AdminCRPanel({
     [defaultBranch, onNotify, syncDraftsForBranch]
   );
 
+  const loadAttendanceMonitor = useCallback(
+    async (token: string, branchFilter?: string) => {
+      setAttendanceLoading(true);
+      try {
+        const res = await fetchAdminAttendance(token, branchFilter);
+        setAttendanceOverview(res);
+      } catch (err) {
+        onNotify(
+          err instanceof Error ? err.message : 'Failed to load Admin attendance monitor.',
+          'danger'
+        );
+      } finally {
+        setAttendanceLoading(false);
+      }
+    },
+    [onNotify]
+  );
+
   useEffect(() => {
     if (adminToken) {
       loadAdminWorkspace(adminToken);
     }
   }, [adminToken, loadAdminWorkspace]);
+
+  useEffect(() => {
+    if (!adminToken || subTab !== 'attendance') return;
+    const filterBranch = attendanceScope === 'branch' ? selectedBranch : undefined;
+    loadAttendanceMonitor(adminToken, filterBranch);
+  }, [adminToken, subTab, attendanceScope, selectedBranch, loadAttendanceMonitor]);
 
   const getCurrentDevicePosition = (): Promise<{ lat: number; lng: number }> =>
     new Promise((resolve, reject) => {
@@ -943,7 +980,269 @@ export function AdminCRPanel({
             {unreadCrNotifications > 0 ? ` (${unreadCrNotifications} New)` : ''}
           </span>
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'attendance'}
+          onClick={() => setSubTab('attendance')}
+          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
+            subTab === 'attendance' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Attendance Monitor</span>
+        </button>
       </div>
+
+      {subTab === 'attendance' && (
+        <section aria-label="Admin all-section attendance monitor" className="ios-card p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  College Attendance &amp; Student Records Monitor
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Monitor synced student attendance across all sections and manage student account
+                access or password resets.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAttendanceScope('branch')}
+                className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                  attendanceScope === 'branch' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                }`}
+              >
+                {selectedBranch || 'Selected Section'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAttendanceScope('all')}
+                className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                  attendanceScope === 'all' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                }`}
+              >
+                All Sections
+              </button>
+            </div>
+          </div>
+
+          {attendanceOverview && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Registered Students</div>
+                <div className="text-lg font-bold font-mono-tabular text-[var(--text)]">
+                  {attendanceOverview.totalRegisteredStudents}
+                </div>
+              </div>
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Synced Records</div>
+                <div className="text-lg font-bold font-mono-tabular text-[var(--text)]">
+                  {attendanceOverview.syncedStudentsCount}
+                </div>
+              </div>
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Average Attendance</div>
+                <div className="text-lg font-bold font-mono-tabular text-[var(--accent-ink)]">
+                  {attendanceOverview.averagePercentage.toFixed(1)}%
+                </div>
+              </div>
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Below 75%</div>
+                <div className="text-lg font-bold font-mono-tabular text-[var(--danger)]">
+                  {attendanceOverview.below75Count}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="search"
+              value={attendanceSearch}
+              onChange={(e) => setAttendanceSearch(e.target.value)}
+              placeholder="Search student name, roll number, or branch..."
+              aria-label="Filter student attendance records"
+              className="ios-input px-3.5 py-2 text-xs w-full sm:w-80"
+            />
+            <label className="inline-flex items-center gap-2 text-xs text-[var(--sub)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyBelow75}
+                onChange={(e) => setOnlyBelow75(e.target.checked)}
+                className="accent-[var(--accent)]"
+              />
+              <span>Show only synced students below 75%</span>
+            </label>
+          </div>
+
+          {attendanceLoading ? (
+            <p className="text-xs text-[var(--muted)] py-6 text-center">
+              Loading attendance records...
+            </p>
+          ) : !attendanceOverview ? (
+            <p className="text-xs text-[var(--muted)] py-6 text-center">No data available.</p>
+          ) : (
+            <div className="overflow-x-auto max-h-[28rem] overflow-y-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-[var(--surface)] z-10">
+                  <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
+                    <th className="py-2 pr-3">Roll No</th>
+                    <th className="py-2 px-3">Student</th>
+                    <th className="py-2 px-3">Section</th>
+                    <th className="py-2 px-3">Credits</th>
+                    <th className="py-2 px-3">Attendance</th>
+                    <th className="py-2 pl-3">Account Controls</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--hairline)]">
+                  {attendanceOverview.students
+                    .filter((row) => {
+                      const q = attendanceSearch.trim().toLowerCase();
+                      const matchesSearch =
+                        !q ||
+                        row.roll.toLowerCase().includes(q) ||
+                        row.fullName.toLowerCase().includes(q) ||
+                        row.branch.toLowerCase().includes(q);
+                      const matches75 =
+                        !onlyBelow75 || (row.conductedCredits > 0 && row.percentage < 75);
+                      return matchesSearch && matches75;
+                    })
+                    .slice(0, 250)
+                    .map((row) => (
+                      <tr key={row.roll} className="hover:bg-[var(--well)]/40 transition-colors">
+                        <td className="py-2.5 pr-3 font-mono-tabular font-semibold text-[var(--text)]">
+                          {row.roll}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-medium text-[var(--text)]">{row.fullName}</div>
+                          <div className="text-[11px] font-mono-tabular text-[var(--muted)]">
+                            {row.hasPassword ? 'Password Registered' : 'Pending First Password'}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-[var(--sub)]">
+                          {row.branch} · {row.batch}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono-tabular text-[var(--text)]">
+                          {row.attendedCredits}/{row.conductedCredits}
+                        </td>
+                        <td
+                          className={`py-2.5 px-3 font-mono-tabular font-semibold ${
+                            row.conductedCredits === 0
+                              ? 'text-[var(--muted)]'
+                              : row.percentage >= 75
+                                ? 'text-[var(--safe)]'
+                                : 'text-[var(--danger)]'
+                          }`}
+                        >
+                          {row.conductedCredits > 0 ? `${row.percentage.toFixed(1)}%` : 'Not synced'}
+                        </td>
+                        <td className="py-2.5 pl-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={studentActionBusy === row.roll}
+                              onClick={async () => {
+                                if (!adminToken) return;
+                                setStudentActionBusy(row.roll);
+                                try {
+                                  const res = await updateAdminStudentStatus(adminToken, {
+                                    roll: row.roll,
+                                    active: !row.active,
+                                  });
+                                  setAttendanceOverview((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          students: prev.students.map((s) =>
+                                            s.roll === row.roll
+                                              ? { ...s, active: res.active }
+                                              : s
+                                          ),
+                                        }
+                                      : prev
+                                  );
+                                  onNotify(
+                                    `Student ${row.roll} ${res.active ? 'activated' : 'suspended'}.`,
+                                    'info'
+                                  );
+                                } catch (err) {
+                                  onNotify(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Failed to update student status.',
+                                    'danger'
+                                  );
+                                } finally {
+                                  setStudentActionBusy(null);
+                                }
+                              }}
+                              className={`ios-btn px-2.5 py-1 text-[11px] font-medium ${
+                                row.active
+                                  ? 'bg-[var(--safe-bg)] text-[var(--safe)]'
+                                  : 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                              }`}
+                            >
+                              {row.active ? 'Active' : 'Suspended'}
+                            </button>
+
+                            {row.hasPassword && (
+                              <button
+                                type="button"
+                                disabled={studentActionBusy === row.roll}
+                                onClick={async () => {
+                                  if (!adminToken) return;
+                                  setStudentActionBusy(row.roll);
+                                  try {
+                                    await resetAdminStudentPassword(adminToken, { roll: row.roll });
+                                    setAttendanceOverview((prev) =>
+                                      prev
+                                        ? {
+                                            ...prev,
+                                            students: prev.students.map((s) =>
+                                              s.roll === row.roll
+                                                ? { ...s, hasPassword: false }
+                                                : s
+                                            ),
+                                          }
+                                        : prev
+                                    );
+                                    onNotify(
+                                      `Cleared password for ${row.roll}. Student can set a new password on next sign-in.`,
+                                      'info'
+                                    );
+                                  } catch (err) {
+                                    onNotify(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Failed to reset student password.',
+                                      'danger'
+                                    );
+                                  } finally {
+                                    setStudentActionBusy(null);
+                                  }
+                                }}
+                                className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
+                              >
+                                Reset Password
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {subTab === 'assignments' && (
         <section
@@ -1524,7 +1823,14 @@ export function AdminCRPanel({
                         <td className="py-2.5 px-3 font-mono-tabular text-[var(--text)]">
                           {log.action}
                         </td>
-                        <td className="py-2.5 pl-3 text-[var(--sub)]">{log.details}</td>
+                        <td className="py-2.5 pl-3 text-[var(--sub)] space-y-0.5">
+                          <div>{log.details}</div>
+                          {(log.previousValue || log.newValue) && (
+                            <div className="text-[11px] font-mono-tabular text-[var(--muted)]">
+                              {log.previousValue || '—'} → {log.newValue || '—'}
+                            </div>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

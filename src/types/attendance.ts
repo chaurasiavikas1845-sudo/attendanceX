@@ -14,12 +14,10 @@ export interface StudentRecord {
   section?: string;
   batch: BatchGroup;
   gender: StudentGender;
-  email?: string;
 }
 
 export interface StudentProfile extends StudentRecord {
   username: string;
-  email: string;
   section: string;
   passwordHash?: string;
 }
@@ -31,8 +29,8 @@ export interface VerifiedStudentLookup {
   section: string;
   batch: BatchGroup;
   gender: StudentGender;
-  email: string;
-  accountBound: boolean;
+  hasPassword: boolean;
+  active: boolean;
 }
 
 export interface AccountEntry {
@@ -193,6 +191,8 @@ export interface GeofenceActivityLog {
   action: GeofenceLogAction;
   zoneId?: string;
   zoneName?: string;
+  previousValue?: string;
+  newValue?: string;
   details: string;
   timestamp: string;
   acknowledgedByAdmin: boolean;
@@ -255,5 +255,21 @@ export interface SectionAttendanceSummary {
   syncedStudentsCount: number;
   averagePercentage: number;
   students: SectionStudentAttendanceRow[];
+}
+
+export interface AdminStudentAttendanceRow extends SectionStudentAttendanceRow {
+  branch: string;
+  section: string;
+  hasPassword: boolean;
+  active: boolean;
+}
+
+export interface AdminAttendanceOverview {
+  selectedBranch: string | null;
+  totalRegisteredStudents: number;
+  syncedStudentsCount: number;
+  below75Count: number;
+  averagePercentage: number;
+  students: AdminStudentAttendanceRow[];
 }
 

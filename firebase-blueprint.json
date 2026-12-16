@@ -19,13 +19,6 @@
           "maxLength": 32,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "description": "College or verified account email",
-          "minLength": 5,
-          "maxLength": 160
-        },
         "fullName": {
           "type": "string",
           "minLength": 1,
@@ -60,7 +53,7 @@
           "format": "date-time"
         }
       },
-      "required": ["uid", "roll", "email", "fullName", "branch", "section", "branchId", "role", "createdAt", "updatedAt"]
+      "required": ["uid", "roll", "fullName", "branch", "section", "branchId", "role", "createdAt", "updatedAt"]
     },
     "StudentDirectoryRecord": {
       "title": "Student Directory Record",
@@ -72,12 +65,6 @@
           "minLength": 4,
           "maxLength": 32,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "minLength": 10,
-          "maxLength": 80
         },
         "fullName": {
           "type": "string",
@@ -109,7 +96,7 @@
           "format": "date-time"
         }
       },
-      "required": ["roll", "email", "fullName", "branch", "section", "batch", "boundUid", "updatedAt"]
+      "required": ["roll", "fullName", "branch", "section", "batch", "boundUid", "updatedAt"]
     },
     "AttendanceLedger": {
       "title": "Attendance Ledger",
@@ -285,6 +272,14 @@
           "minLength": 2,
           "maxLength": 64
         },
+        "previousValue": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "newValue": {
+          "type": "string",
+          "maxLength": 300
+        },
         "details": {
           "type": "string",
           "minLength": 1,
@@ -297,9 +292,49 @@
       },
       "required": ["userId", "userName", "role", "branchId", "action", "details", "timestamp"]
     },
-    "OtpChallenge": {
-      "title": "OTP Challenge",
-      "description": "Server/Cloud-Functions-only hashed OTP challenge document. Never accessible to clients.",
+    "VerifiedDirectoryEntry": {
+      "title": "Verified Student Directory Entry",
+      "description": "Backend/Cloud-Functions-only pre-registered MMMUT student record for roll-number verification.",
+      "type": "object",
+      "properties": {
+        "roll": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "section": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "batch": {
+          "type": "string",
+          "enum": ["P1/T1", "P2/T2"]
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["male", "female"]
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": ["roll", "fullName", "branch", "section", "batch"]
+    },
+    "StudentCredential": {
+      "title": "Student Credential",
+      "description": "Backend/Cloud-Functions-only hashed Roll Number + Password credential store. Never accessible to clients.",
       "type": "object",
       "properties": {
         "roll": {
@@ -307,23 +342,20 @@
           "minLength": 4,
           "maxLength": 32
         },
-        "email": {
+        "uid": {
           "type": "string",
-          "format": "email",
-          "maxLength": 80
+          "minLength": 1,
+          "maxLength": 128
         },
-        "otpHash": {
+        "passwordHash": {
           "type": "string",
           "maxLength": 256
         },
-        "expiresAtMs": {
-          "type": "number"
-        },
-        "attempts": {
-          "type": "number"
+        "active": {
+          "type": "boolean"
         }
       },
-      "required": ["roll", "email", "otpHash", "expiresAtMs", "attempts"]
+      "required": ["roll", "uid", "passwordHash", "active"]
     },
     "AdminUser": {
       "title": "Admin Allowlist",
@@ -359,7 +391,7 @@
     },
     "/crRosters/{branchId}": {
       "schema": { "$ref": "#/entities/CRRoster" },
-      "description": "Section CR assignment metadata (no PII emails) managed by Admin."
+      "description": "Section CR assignment metadata managed by Admin."
     },
     "/sectionGeofences/{branchId}": {
       "schema": { "$ref": "#/entities/SectionGeofence" },
@@ -369,9 +401,13 @@
       "schema": { "$ref": "#/entities/GeofenceLog" },
       "description": "Audit logs of geofence changes."
     },
-    "/otpChallenges/{roll}": {
-      "schema": { "$ref": "#/entities/OtpChallenge" },
-      "description": "Backend/Cloud Functions only OTP hash store."
+    "/studentCredentials/{roll}": {
+      "schema": { "$ref": "#/entities/StudentCredential" },
+      "description": "Backend/Cloud Functions only hashed password store."
+    },
+    "/verifiedDirectory/{roll}": {
+      "schema": { "$ref": "#/entities/VerifiedDirectoryEntry" },
+      "description": "Backend/Cloud Functions only verified MMMUT student allowlist."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },

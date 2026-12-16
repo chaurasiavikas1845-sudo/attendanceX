@@ -3,9 +3,11 @@ import type {
   EffectiveNow,
   GeofenceZone,
   LiveGPSState,
+  SectionCRSlots,
   StudentProfile,
   UserAppState,
 } from '../types/attendance';
+import { CR_POSITIONS } from '../utils/crLogic';
 import {
   EVENING_LOCK_MINUTES,
   REQUIRED_DWELL_SECONDS,
@@ -31,6 +33,7 @@ interface LiveEngineBannerProps {
   liveGPS: LiveGPSState;
   now: EffectiveNow;
   geofenceEnabled: boolean;
+  sectionRoster?: SectionCRSlots | null;
   onToggleTodayHoliday: () => void;
   onCancelActiveClass: (slotId: string) => void;
 }
@@ -42,6 +45,7 @@ export function LiveEngineBanner({
   liveGPS,
   now,
   geofenceEnabled,
+  sectionRoster,
   onToggleTodayHoliday,
   onCancelActiveClass,
 }: LiveEngineBannerProps) {
@@ -159,16 +163,32 @@ export function LiveEngineBanner({
         ? 'GPS Blocked'
         : 'Locating';
 
+  const activeCRItems = sectionRoster
+    ? CR_POSITIONS.map((pos) => sectionRoster[pos])
+        .filter((slot): slot is NonNullable<typeof slot> => Boolean(slot && slot.active))
+    : [];
+  const branchParts = user.branch.split('•').map((s) => s.trim());
+  const branchName = branchParts[0] || user.branch;
+  const assignedSection = user.section || branchParts[1] || 'All';
+
   return (
     <section
       aria-label="Live background attendance engine"
       className="ios-hero-card p-6 sm:p-7 flex flex-col justify-between gap-6 h-full"
     >
-      {/* Header Row: Split-weight iOS Title + Quiet Time/GPS Meta */}
+      {/* Header Row: Split-weight iOS Title + Assigned CR Info */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="text-xs font-normal text-[var(--on-hero-muted)]">
-            {user.fullName} · {user.branch} · {user.batch}
+            {user.fullName} · {branchName} · Section {assignedSection} · {user.batch}
+          </div>
+          <div className="text-[11px] font-medium text-[var(--on-hero-muted)]">
+            Class Representative ({branchName} · {assignedSection}):{' '}
+            <span className="text-[var(--on-hero)]">
+              {activeCRItems.length > 0
+                ? activeCRItems.map((slot) => slot.fullName).join(', ')
+                : 'Not assigned yet'}
+            </span>
           </div>
           <h2 className="font-ios-display text-2xl sm:text-3xl leading-tight text-[var(--on-hero)]">
             <span className="font-bold">{primaryWord}</span>{' '}

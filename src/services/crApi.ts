@@ -1,4 +1,5 @@
 import type {
+  AdminAttendanceOverview,
   CRPosition,
   CRSessionProfile,
   GeofenceActivityLog,
@@ -233,6 +234,36 @@ export function acknowledgeAdminGeofenceLogs(token: string) {
   );
 }
 
+export function fetchAdminAttendance(token: string, branch?: string) {
+  const q = branch ? `?${new URLSearchParams({ branch }).toString()}` : '';
+  return requestJson<AdminAttendanceOverview>(`/api/admin/attendance${q}`, {}, token);
+}
+
+export function updateAdminStudentStatus(
+  token: string,
+  payload: { roll: string; active: boolean }
+) {
+  return requestJson<{ ok: boolean; roll: string; active: boolean }>(
+    '/api/admin/students/status',
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function resetAdminStudentPassword(token: string, payload: { roll: string }) {
+  return requestJson<{ ok: boolean; roll: string }>(
+    '/api/admin/students/reset-password',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
 // ==================== CR API ====================
 
 export function loginCR(roll: string, password: string) {
@@ -410,9 +441,9 @@ export function deleteCRGeofenceZone(
   );
 }
 
-// ==================== STUDENT ROLL EMAIL OTP & SECTION API ====================
+// ==================== STUDENT ROLL + PASSWORD & SECTION API ====================
 
-export function lookupStudentForOtp(roll: string) {
+export function lookupStudentForAuth(roll: string) {
   const q = new URLSearchParams({ roll: roll.trim().toLowerCase() }).toString();
   return requestJson<{
     roll: string;
@@ -421,40 +452,20 @@ export function lookupStudentForOtp(roll: string) {
     section: string;
     batch: 'P1/T1' | 'P2/T2';
     gender: StudentGender;
-    email: string;
-    accountBound: boolean;
+    hasPassword: boolean;
+    active: boolean;
   }>(`/api/auth/student/lookup?${q}`);
 }
 
-export function sendStudentOtp(roll: string) {
-  return requestJson<{
-    ok: boolean;
-    roll: string;
-    email: string;
-    expiresInSeconds: number;
-    resendCooldownSeconds: number;
-  }>('/api/auth/otp/send', {
-    method: 'POST',
-    body: JSON.stringify({ roll: roll.trim().toLowerCase() }),
-  });
-}
-
-export function resendStudentOtp(roll: string) {
-  return requestJson<{
-    ok: boolean;
-    roll: string;
-    email: string;
-    expiresInSeconds: number;
-    resendCooldownSeconds: number;
-  }>('/api/auth/otp/resend', {
-    method: 'POST',
-    body: JSON.stringify({ roll: roll.trim().toLowerCase() }),
-  });
-}
-
-export function verifyStudentOtp(roll: string, otp: string, firebaseUid?: string | null) {
+export function registerStudentPassword(payload: {
+  roll: string;
+  password: string;
+  confirmPassword: string;
+  firebaseUid?: string | null;
+}) {
   return requestJson<{
     token: string;
+    customToken?: string | null;
     student: {
       username: string;
       fullName: string;
@@ -462,16 +473,56 @@ export function verifyStudentOtp(roll: string, otp: string, firebaseUid?: string
       section: string;
       batch: 'P1/T1' | 'P2/T2';
       gender: StudentGender;
-      email: string;
     };
-  }>('/api/auth/otp/verify', {
+  }>('/api/auth/student/register', {
     method: 'POST',
     body: JSON.stringify({
-      roll: roll.trim().toLowerCase(),
-      otp: otp.trim(),
-      ...(firebaseUid ? { firebaseUid } : {}),
+      roll: payload.roll.trim().toLowerCase(),
+      password: payload.password,
+      confirmPassword: payload.confirmPassword,
+      ...(payload.firebaseUid ? { firebaseUid: payload.firebaseUid } : {}),
     }),
   });
+}
+
+export function loginStudentWithPassword(payload: {
+  roll: string;
+  password: string;
+  firebaseUid?: string | null;
+}) {
+  return requestJson<{
+    token: string;
+    customToken?: string | null;
+    student: {
+      username: string;
+      fullName: string;
+      branch: string;
+      section: string;
+      batch: 'P1/T1' | 'P2/T2';
+      gender: StudentGender;
+    };
+  }>('/api/auth/student/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      roll: payload.roll.trim().toLowerCase(),
+      password: payload.password,
+      ...(payload.firebaseUid ? { firebaseUid: payload.firebaseUid } : {}),
+    }),
+  });
+}
+
+export function changeStudentPassword(
+  token: string,
+  payload: { currentPassword: string; newPassword: string; confirmPassword: string }
+) {
+  return requestJson<{ ok: boolean }>(
+    '/api/auth/student/change-password',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
 }
 
 export function linkStudentFirebaseAccount(token: string, firebaseUid: string) {
