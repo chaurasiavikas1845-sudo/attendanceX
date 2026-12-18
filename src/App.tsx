@@ -1,37 +1,59 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { AboutUsTab } from './components/AboutUsTab';
+import { AdminCRPanel } from './components/AdminCRPanel';
 import { AuthScreen } from './components/AuthScreen';
+import { CRPortalPanel, type CRAuthenticatedPayload } from './components/CRPortalPanel';
 import { DashboardSummaryCard, DashboardTab } from './components/DashboardTab';
-import { HeaderBar } from './components/HeaderBar';
+import { HeaderBar, type AuthSessionRole } from './components/HeaderBar';
 import { HistoryTab } from './components/HistoryTab';
 import { HolidaysTab } from './components/HolidaysTab';
 import { LiveEngineBanner } from './components/LiveEngineBanner';
 import { ResetModal } from './components/ResetModal';
 import { SectionTab } from './components/SectionTab';
+import { StudentNoticesTab } from './components/StudentNoticesTab';
+import { StudentPasswordTab } from './components/StudentPasswordTab';
+import { StudentPollsTab } from './components/StudentPollsTab';
+import { StudentProfileTab } from './components/StudentProfileTab';
+import { TimetableViewer } from './components/TimetableViewer';
 import { ToastContainer } from './components/ToastContainer';
 import { ZonesTab } from './components/ZonesTab';
 import {
+  changeStudentPassword,
   fetchStudentGeofence,
   fetchStudentSectionFeed,
+  fetchStudentTimetable,
   linkStudentFirebaseAccount,
+  logoutAdmin,
+  logoutCR,
   syncStudentAttendance,
   verifyStudentLocation,
+  voteStudentPoll,
 } from './services/crApi';
+import {
+  subscribeConnectionStatus,
+  testConnection,
+} from './firebase';
 import {
   signOutFirebase,
   subscribeFirebaseAuth,
   syncStudentToFirestore,
 } from './services/firebaseService';
+import { WifiOff } from 'lucide-react';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useTheme } from './hooks/useTheme';
 import type {
   AppSettings,
   AttendanceLog,
   AttendanceStatus,
+  CRSessionProfile,
+  EffectiveBranchTimetable,
   EffectiveNow,
+  FirestoreConnectionSnapshot,
   GeofenceZone,
+  SectionAnnouncement,
   SectionCRSlots,
+  SectionPollView,
   StudentProfile,
   TabId,
   TimetableSlot,
@@ -55,6 +77,18 @@ import {
   parseTimeToMinutes,
 } from './utils/attendanceLogic';
 import {
+  LOGIN_PAGE_TITLES,
+  ROLE_HOME_TITLES,
+  getHomePathForRole,
+  getLoginPathForRole,
+  getPathForTab,
+  normalizePathname,
+  resolveLoginModeFromPath,
+  resolveRedirectPathForRole,
+  resolveTabFromPath,
+  type AuthPortalRole,
+} from './utils/authRoutes';
+import {
   loadUserAppState,
   saveUserAppState,
   setActiveSessionUsername,
@@ -62,7 +96,15 @@ import {
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
+  const [currentPath, setCurrentPath] = useState<string>(() =>
+    typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/'
+  );
+  const [sessionRole, setSessionRole] = useState<AuthSessionRole | null>(null);
   const [user, setUser] = useState<StudentProfile | null>(null);
+  const [crToken, setCrToken] = useState<string | null>(null);
+  const [crProfile, setCrProfile] = useState<CRSessionProfile | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminInitialTab, setAdminInitialTab] = useState<'dashboard' | 'crs'>('dashboard');
   const [appState, setAppState] = useState<UserAppState>(() => getFreshUserState());
   const [zones, setZones] = useState<Record<string, GeofenceZone>>(() =>
     buildBranchZones({}, undefined)
@@ -75,8 +117,18 @@ export default function App() {
   const [resetOpen, setResetOpen] = useState(false);
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [sectionRoster, setSectionRoster] = useState<SectionCRSlots | null>(null);
+  const [studentPolls, setStudentPolls] = useState<SectionPollView[]>([]);
+  const [studentNotices, setStudentNotices] = useState<SectionAnnouncement[]>([]);
+  const [studentTimetable, setStudentTimetable] = useState<EffectiveBranchTimetable | null>(null);
+  const [studentFeedLoading, setStudentFeedLoading] = useState(false);
+  const [votingPollId, setVotingPollId] = useState<string | null>(null);
   const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [connStatus, setConnStatus] = useState<FirestoreConnectionSnapshot>({
+    state: 'checking',
+    error: null,
+    lastCheckedAt: null,
+  });
   const linkedPairRef = useRef<string | null>(null);
 
   const lastTickRef = useRef<number>(Date.now());
@@ -96,6 +148,65 @@ export default function App() {
   const handleVisibilityReturn = useCallback(() => {
     setNow(getEffectiveNow());
   }, []);
+
+  const navigateToPath = useCallback((nextPath: string, replace = false) => {
+    const normalized = normalizePathname(nextPath);
+    if (typeof window !== 'undefined' && normalizePathname(window.location.pathname) !== normalized) {
+      if (replace) {
+        window.history.replaceState({}, '', normalized);
+      } else {
+        window.history.pushState({}, '', normalized);
+      }
+    }
+    setCurrentPath(normalized);
+  }, []);
+
+  const authPortalMode: AuthPortalRole = resolveLoginModeFromPath(currentPath);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setCurrentPath(normalizePathname(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = sessionRole
+      ? ROLE_HOME_TITLES[sessionRole]
+      : LOGIN_PAGE_TITLES[authPortalMode];
+  }, [sessionRole, authPortalMode]);
+
+  useEffect(() => {
+    if (!sessionRole) return;
+    const redirectPath = resolveRedirectPathForRole(sessionRole, currentPath);
+    if (redirectPath) {
+      navigateToPath(redirectPath, true);
+      setActiveTab(resolveTabFromPath(sessionRole, redirectPath));
+      return;
+    }
+    const targetTab = resolveTabFromPath(sessionRole, currentPath);
+    setActiveTab((prev) => (prev === targetTab ? prev : targetTab));
+  }, [sessionRole, currentPath, navigateToPath]);
+
+  const handleSelectPortalMode = useCallback(
+    (mode: AuthPortalRole) => {
+      navigateToPath(getLoginPathForRole(mode));
+    },
+    [navigateToPath]
+  );
+
+  const handleSelectTab = useCallback(
+    (tab: TabId) => {
+      setActiveTab(tab);
+      if (sessionRole) {
+        navigateToPath(getPathForTab(sessionRole, tab));
+      }
+    },
+    [sessionRole, navigateToPath]
+  );
 
   const { liveGPS, wakeLockActive, toggleWakeLock } = useGeolocation(handleVisibilityReturn);
 
@@ -117,6 +228,13 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    const unsub = subscribeConnectionStatus((snap) => {
+      setConnStatus(snap);
+    });
+    return () => unsub();
+  }, []);
+
   const ensureStudentSession = useCallback(async (): Promise<string | null> => {
     if (!user || !studentToken) return null;
     return studentToken;
@@ -125,32 +243,84 @@ export default function App() {
   const refreshStudentGeofence = useCallback(async () => {
     if (!user || !studentToken) return;
     try {
-      const [status, feed] = await Promise.all([
+      const [status, feed, ttRes] = await Promise.all([
         fetchStudentGeofence(studentToken),
         fetchStudentSectionFeed(studentToken).catch(() => null),
+        fetchStudentTimetable(studentToken).catch(() => null),
       ]);
       setGeofenceGlobalEnabled(status.globalEnabled);
       setGeofenceSectionEnabled(status.sectionEnabled);
       setZones(buildBranchZones(status.zones, user.branch));
       if (feed) {
         setSectionRoster(feed.roster);
+        setStudentPolls(feed.polls);
+        setStudentNotices(feed.announcements);
+      }
+      if (ttRes) {
+        setStudentTimetable(ttRes.timetable);
       }
     } catch {
       // Keep current view if transient network error occurs
     }
   }, [user, studentToken]);
 
+  const handleRefreshStudentFeed = useCallback(async () => {
+    if (!user) return;
+    setStudentFeedLoading(true);
+    try {
+      await refreshStudentGeofence();
+    } finally {
+      setStudentFeedLoading(false);
+    }
+  }, [user, refreshStudentGeofence]);
+
+  const handleVoteStudentPoll = useCallback(
+    async (pollId: string, optionId: string) => {
+      const tok = studentToken || (await ensureStudentSession());
+      if (!tok) return;
+      setVotingPollId(pollId);
+      try {
+        const res = await voteStudentPoll(tok, pollId, optionId);
+        setStudentPolls((prev) => prev.map((p) => (p.id === pollId ? res.poll : p)));
+        showToast('Your vote has been recorded.', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to submit vote.', 'danger');
+      } finally {
+        setVotingPollId(null);
+      }
+    },
+    [studentToken, ensureStudentSession, showToast]
+  );
+
+  const handleChangeStudentPassword = useCallback(
+    async (payload: {
+      currentPassword: string;
+      newPassword: string;
+      confirmPassword: string;
+    }) => {
+      const tok = studentToken || (await ensureStudentSession());
+      if (!tok) {
+        throw new Error('Student session expired. Please sign in again.');
+      }
+      await changeStudentPassword(tok, payload);
+    },
+    [studentToken, ensureStudentSession]
+  );
+
   useEffect(() => {
     if (!user || !studentToken) {
       setSectionRoster(null);
+      setStudentPolls([]);
+      setStudentNotices([]);
+      setStudentTimetable(null);
       return;
     }
-    refreshStudentGeofence();
+    void handleRefreshStudentFeed();
     const id = window.setInterval(() => {
-      refreshStudentGeofence();
+      void refreshStudentGeofence();
     }, 20000);
     return () => window.clearInterval(id);
-  }, [user, studentToken, refreshStudentGeofence]);
+  }, [user, studentToken, refreshStudentGeofence, handleRefreshStudentFeed]);
 
   useEffect(() => {
     if (!user || !studentToken) {
@@ -420,25 +590,83 @@ export default function App() {
     return () => window.clearInterval(intervalId);
   }, [user, zones, liveGPS, geofenceEffectiveEnabled, buildLogEntry, showToast]);
 
-  const handleAuthenticated = useCallback((profile: StudentProfile, token: string) => {
-    setActiveSessionUsername(profile.username);
-    linkedPairRef.current = null;
-    setStudentToken(token);
-    setUser(profile);
-    setAppState(loadUserAppState(profile.username));
-    setZones(buildBranchZones({}, profile.branch));
-    setActiveTab('dashboard');
-  }, []);
+  const handleAuthenticated = useCallback(
+    (profile: StudentProfile, token: string) => {
+      setActiveSessionUsername(profile.username);
+      linkedPairRef.current = null;
+      setSessionRole('student');
+      setCrToken(null);
+      setCrProfile(null);
+      setAdminToken(null);
+      setStudentToken(token);
+      setUser(profile);
+      setAppState(loadUserAppState(profile.username));
+      setZones(buildBranchZones({}, profile.branch));
+      setActiveTab('dashboard');
+      navigateToPath(getHomePathForRole('student'), true);
+    },
+    [navigateToPath]
+  );
+
+  const handleCRAuthenticated = useCallback(
+    (payload: CRAuthenticatedPayload) => {
+      linkedPairRef.current = null;
+      setSessionRole('cr');
+      setCrToken(payload.token);
+      setCrProfile(payload.crProfile);
+      setAdminToken(null);
+      if (payload.student && payload.studentToken) {
+        setActiveSessionUsername(payload.student.username);
+        setStudentToken(payload.studentToken);
+        setUser(payload.student);
+        setAppState(loadUserAppState(payload.student.username));
+        setZones(buildBranchZones({}, payload.student.branch));
+      }
+      setActiveTab('cr');
+      navigateToPath(getHomePathForRole('cr'), true);
+    },
+    [navigateToPath]
+  );
+
+  const handleAdminAuthenticated = useCallback(
+    (token: string) => {
+      setActiveSessionUsername(null);
+      linkedPairRef.current = null;
+      setSessionRole('admin');
+      setAdminToken(token);
+      setCrToken(null);
+      setCrProfile(null);
+      setStudentToken(null);
+      setUser(null);
+      setAppState(getFreshUserState());
+      setActiveTab('admin');
+      navigateToPath(getHomePathForRole('admin'), true);
+    },
+    [navigateToPath]
+  );
 
   const handleLogout = useCallback(() => {
+    const previousRole = sessionRole;
+    if (crToken) {
+      logoutCR(crToken).catch(() => {});
+    }
+    if (adminToken) {
+      logoutAdmin(adminToken).catch(() => {});
+    }
     setActiveSessionUsername(null);
     linkedPairRef.current = null;
+    setSessionRole(null);
+    setCrToken(null);
+    setCrProfile(null);
+    setAdminToken(null);
     setStudentToken(null);
     setUser(null);
     setAppState(getFreshUserState());
+    setActiveTab('dashboard');
     signOutFirebase().catch(() => {});
+    navigateToPath(getLoginPathForRole(previousRole || 'student'), true);
     showToast('Logged out cleanly', 'info');
-  }, [showToast]);
+  }, [sessionRole, crToken, adminToken, navigateToPath, showToast]);
 
   const handleToggleTodayHoliday = useCallback(() => {
     const effNow = getEffectiveNow();
@@ -751,56 +979,127 @@ export default function App() {
     showToast('Your attendance logs and locks have been cleared.', 'info');
   }, [showToast]);
 
-  const handleConnectFirebaseSync = useCallback(async () => {
-    if (!user || !studentToken) return;
-    try {
-      const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
-      await syncStudentAttendance(studentToken, {
-        attendedCredits: stats.totalAttended,
-        conductedCredits: stats.totalConducted,
-      });
-
-      if (firebaseUser) {
-        await linkStudentFirebaseAccount(studentToken, firebaseUser.uid);
-        linkedPairRef.current = `${user.username}:${firebaseUser.uid}`;
-        await syncStudentToFirestore(
-          firebaseUser.uid,
-          user,
-          stats.totalAttended,
-          stats.totalConducted,
-          appState.logs.length
-        );
-      }
-      showToast('Attendance backup synced successfully.', 'success');
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Unable to sync attendance backup.',
-        'danger'
-      );
-    }
-  }, [user, studentToken, firebaseUser, appState.logs, showToast]);
+  const activeRoleTheme =
+    sessionRole === 'admin'
+      ? 'role-theme-admin'
+      : sessionRole === 'cr'
+        ? 'role-theme-cr'
+        : sessionRole === 'student'
+          ? 'role-theme-student'
+          : '';
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {!user ? (
+    <div className={`min-h-screen flex flex-col ${activeRoleTheme}`}>
+      {!sessionRole ? (
         <AuthScreen
+          portalMode={authPortalMode}
           theme={theme}
           onToggleTheme={toggleTheme}
+          onSelectPortalMode={handleSelectPortalMode}
           onAuthenticated={handleAuthenticated}
+          onCRAuthenticated={handleCRAuthenticated}
+          onAdminAuthenticated={handleAdminAuthenticated}
           onNotify={showToast}
         />
       ) : (
         <div className="min-h-screen flex flex-col pb-20 md:pb-8">
           <HeaderBar
             activeTab={activeTab}
+            sessionRole={sessionRole}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onSelectTab={setActiveTab}
+            onSelectTab={handleSelectTab}
             onLogout={handleLogout}
           />
 
+          {(connStatus.state === 'offline' || connStatus.state === 'error') && (
+            <div
+              role="status"
+              className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4"
+            >
+              <div className="rounded-2xl border border-[var(--hairline-strong)] bg-[var(--warn-bg)] text-[var(--warn)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    {connStatus.state === 'offline'
+                      ? 'Firebase offline — local attendance tracking remains active.'
+                      : `Firebase connection issue: ${connStatus.error || 'Unable to reach server.'}`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void testConnection(false)}
+                  className="font-semibold underline underline-offset-2 cursor-pointer shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          )}
+
           <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8 flex-1">
-            {activeTab === 'dashboard' && (
+            {activeTab === 'cr' && sessionRole === 'cr' && crToken && crProfile && (
+              <CRPortalPanel
+                initialToken={crToken}
+                initialProfile={crProfile}
+                onCRAuthenticated={handleCRAuthenticated}
+                onCRSessionClosed={handleLogout}
+                onBack={() => handleSelectTab('section')}
+                backLabel="Back to Section Hub"
+                onNotify={showToast}
+                onSectionFeedUpdated={refreshStudentGeofence}
+                onGeofencesUpdated={refreshStudentGeofence}
+              />
+            )}
+
+            {activeTab === 'admin' && sessionRole === 'admin' && adminToken && (
+              <AdminCRPanel
+                initialToken={adminToken}
+                initialSubTab={adminInitialTab}
+                onAdminAuthenticated={handleAdminAuthenticated}
+                onAdminSessionClosed={handleLogout}
+                onBack={() => handleSelectTab('section')}
+                backLabel="Back to Section Hub"
+                onNotify={showToast}
+              />
+            )}
+
+            {user &&
+              sessionRole !== 'admin' &&
+              (activeTab === 'dashboard' ||
+                activeTab === 'zones' ||
+                activeTab === 'holidays' ||
+                activeTab === 'history') && (
+                <div
+                  role="tablist"
+                  aria-label="My Attendance views"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {(
+                    [
+                      { id: 'dashboard', label: 'Today' },
+                      { id: 'zones', label: 'GPS Zones' },
+                      { id: 'holidays', label: 'Holidays' },
+                      { id: 'history', label: 'Logs & Backup' },
+                    ] as const
+                  ).map((sub) => (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeTab === sub.id}
+                      onClick={() => handleSelectTab(sub.id)}
+                      className={`ios-btn px-4 py-2 text-xs font-semibold min-h-[38px] ${
+                        activeTab === sub.id ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+            {activeTab === 'dashboard' && user && (
               <>
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                   <div className="lg:col-span-7">
@@ -840,7 +1139,50 @@ export default function App() {
               </>
             )}
 
-            {activeTab === 'holidays' && (
+            {activeTab === 'timetable' && user && (
+              <TimetableViewer
+                timetable={studentTimetable}
+                defaultBatch={user.batch}
+                loading={studentFeedLoading && !studentTimetable}
+                heading="Weekly Timetable"
+              />
+            )}
+
+            {activeTab === 'polls' && user && (
+              <StudentPollsTab
+                polls={studentPolls}
+                loading={studentFeedLoading}
+                votingPollId={votingPollId}
+                onRefresh={() => void handleRefreshStudentFeed()}
+                onVote={(pollId, optionId) => void handleVoteStudentPoll(pollId, optionId)}
+              />
+            )}
+
+            {activeTab === 'notices' && user && (
+              <StudentNoticesTab
+                notices={studentNotices}
+                loading={studentFeedLoading}
+                onRefresh={() => void handleRefreshStudentFeed()}
+              />
+            )}
+
+            {activeTab === 'profile' && user && (
+              <StudentProfileTab
+                user={user}
+                roleLabel={sessionRole === 'cr' ? 'Class Representative' : 'Student'}
+                onGoToChangePassword={() => handleSelectTab('password')}
+              />
+            )}
+
+            {activeTab === 'password' && user && (
+              <StudentPasswordTab
+                roll={user.username}
+                onSubmitPasswordChange={handleChangeStudentPassword}
+                onNotify={showToast}
+              />
+            )}
+
+            {activeTab === 'holidays' && user && (
               <HolidaysTab
                 user={user}
                 appState={appState}
@@ -851,7 +1193,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'zones' && (
+            {activeTab === 'zones' && user && (
               <ZonesTab
                 user={user}
                 zones={zones}
@@ -862,25 +1204,24 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'section' && (
+            {activeTab === 'section' && sessionRole === 'admin' && (
               <SectionTab
+                sessionRole={sessionRole}
+                crProfile={crProfile}
                 user={user}
                 studentToken={studentToken}
                 onEnsureStudentSession={ensureStudentSession}
+                onOpenAdminPanel={(tab = 'dashboard') => {
+                  setAdminInitialTab(tab);
+                  handleSelectTab('admin');
+                }}
                 onNotify={showToast}
-                onGeofencesUpdated={refreshStudentGeofence}
               />
             )}
 
-            {activeTab === 'about' && (
-              <AboutUsTab
-                user={user}
-                firebaseConnected={Boolean(firebaseUser)}
-                onSyncFirestoreNow={handleConnectFirebaseSync}
-              />
-            )}
+            {activeTab === 'about' && <AboutUsTab />}
 
-            {activeTab === 'history' && (
+            {activeTab === 'history' && user && (
               <HistoryTab
                 user={user}
                 appState={appState}
@@ -896,7 +1237,12 @@ export default function App() {
           </main>
 
           <footer className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-[var(--muted)]">
-            Attendance Tracker · Student Attendance Portal
+            Attendance Tracker ·{' '}
+            {sessionRole === 'admin'
+              ? 'Admin Control Portal'
+              : sessionRole === 'cr'
+                ? 'Class Representative Portal'
+                : 'Student Attendance Portal'}
           </footer>
         </div>
       )}

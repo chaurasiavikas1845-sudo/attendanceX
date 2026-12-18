@@ -374,6 +374,153 @@
         }
       },
       "required": ["uid", "createdAt"]
+    },
+    "SectionPoll": {
+      "title": "Section Poll",
+      "description": "Section or college-wide poll created by an authorized Section CR or Admin.",
+      "type": "object",
+      "properties": {
+        "pollId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "options": {
+          "type": "array"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByRole": {
+          "type": "string",
+          "enum": ["admin", "MAIN_CR", "CO_CR", "GIRL_CR"]
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "resultsVisibility": {
+          "type": "string",
+          "enum": ["always", "after_vote", "after_close"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["pollId", "branchId", "branch", "question", "options", "createdByUid", "createdByRole", "closed", "createdAt", "updatedAt"]
+    },
+    "PollVote": {
+      "title": "Poll Vote",
+      "description": "Immutable single vote cast by an authenticated student inside a poll (one vote per student UID per poll).",
+      "type": "object",
+      "properties": {
+        "pollId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "optionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["pollId", "voterUid", "optionId", "branchId", "createdAt"]
+    },
+    "SectionNotice": {
+      "title": "Section Notice",
+      "description": "Section or college-wide notice posted by an authorized Section CR or Admin.",
+      "type": "object",
+      "properties": {
+        "noticeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branchId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "branch": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Optional bounded list (max 5) of safe external HTTPS/HTTP attachment links."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByRole": {
+          "type": "string",
+          "enum": ["admin", "MAIN_CR", "CO_CR", "GIRL_CR"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["noticeId", "branchId", "branch", "title", "message", "createdByUid", "createdByRole", "createdAt"]
     }
   },
   "firestore": {
@@ -412,6 +559,18 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Admin allowlist records."
+    },
+    "/sectionPolls/{pollId}": {
+      "schema": { "$ref": "#/entities/SectionPoll" },
+      "description": "Section polls managed strictly by Admin or active Section CRs for their assigned section."
+    },
+    "/sectionPolls/{pollId}/votes/{uid}": {
+      "schema": { "$ref": "#/entities/PollVote" },
+      "description": "Immutable one-vote-per-student vote documents scoped by pollId and Firebase Auth UID."
+    },
+    "/sectionNotices/{noticeId}": {
+      "schema": { "$ref": "#/entities/SectionNotice" },
+      "description": "Section notices managed strictly by Admin or active Section CRs for their assigned section."
     }
   }
 }

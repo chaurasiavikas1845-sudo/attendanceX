@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBranchZones,
   calculateStats,
   formatDuration,
   formatSecondsMMSS,
@@ -235,4 +236,13 @@ test('getZoneDistanceInfo accurately detects inside vs outside geofence', () => 
   assert.equal(outside.calibrated, true);
   assert.equal(outside.inside, false);
   assert.ok((outside.distance ?? 0) > 40);
+});
+
+test('buildBranchZones assigns 60-metre default geofence radius to section zones', () => {
+  const zones = buildBranchZones({}, 'B.Tech ME • Sec-B');
+  const zoneList = Object.values(zones);
+  assert.ok(zoneList.length > 0);
+  for (const zone of zoneList) {
+    assert.equal(zone.radius, 60);
+  }
 });

@@ -1,20 +1,31 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   Bell,
+  Building2,
+  CalendarDays,
   CheckCircle2,
+  ClipboardEdit,
   Crosshair,
+  Download,
+  FileSpreadsheet,
   History,
   KeyRound,
+  Layers,
+  LayoutDashboard,
   Lock,
   LogOut,
   MapPin,
+  Megaphone,
+  Paperclip,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
@@ -23,41 +34,85 @@ import {
   UserCheck,
   UserX,
   Users,
+  Vote,
 } from 'lucide-react';
 import {
   acknowledgeAdminGeofenceLogs,
+  approveAdminRecoveryRequest,
   assignCRSlot,
+  createAdminAnnouncement,
+  createAdminBranch,
+  createAdminPoll,
+  createAdminStudent,
+  deleteAdminAnnouncement,
   deleteAdminGeofenceZone,
+  deleteAdminPoll,
+  deleteAdminStudent,
+  fetchAdminAnnouncements,
   fetchAdminAttendance,
   fetchAdminBranches,
+  fetchAdminCorrectionRequests,
   fetchAdminGeofences,
+  fetchAdminPolls,
+  fetchAdminRecoveryRequests,
   getAdminStatus,
   loginAdmin,
   logoutAdmin,
   lookupStudentForAdmin,
+  rejectAdminRecoveryRequest,
   removeCRSlot,
   resetAdminStudentPassword,
   resetCRPassword,
+  resolveAdminCorrectionRequest,
   setupAdminPasscode,
+  toggleAdminPollClosed,
   toggleAdminSectionGeofence,
   toggleGlobalGeofence,
+  updateAdminStudentRecord,
   updateAdminStudentStatus,
   updateCRGeofencePermission,
   updateCRSlotStatus,
   upsertAdminGeofenceZone,
 } from '../services/crApi';
+import { SCHEDULES_BY_BRANCH_SECTION } from '../data/schedules';
+import { STUDENT_DATABASE } from '../data/students';
 import type {
   AdminAttendanceOverview,
+  AdminStudentAttendanceRow,
+  AttendanceCorrectionRequest,
+  BatchGroup,
   CRPosition,
   GeofenceActivityLog,
+  GeofenceZone,
+  NoticeAttachment,
+  PasswordRecoveryRequestView,
+  PollResultsVisibility,
+  SectionAnnouncement,
   SectionCRRoster,
   SectionGeofenceConfig,
+  SectionPollView,
   StudentGender,
 } from '../types/attendance';
-import { CR_POSITIONS, CR_POSITION_LABELS, INITIAL_CR_PASSWORD } from '../utils/crLogic';
+import {
+  CR_POSITIONS,
+  CR_POSITION_LABELS,
+  DEFAULT_GEOFENCE_RADIUS,
+  INITIAL_CR_PASSWORD,
+  POLL_RESULTS_VISIBILITY_OPTIONS,
+  getAuthorPositionLabel,
+} from '../utils/crLogic';
+import { AttachmentFieldsEditor } from './AttachmentFieldsEditor';
+import { AdminRecoveryPanel } from './AdminRecoveryPanel';
+import { AdminStudentModal } from './AdminStudentModal';
+import { CorrectionRequestsPanel } from './CorrectionRequestsPanel';
+import { TimetableEditorTab } from './TimetableEditorTab';
 
 interface AdminCRPanelProps {
   defaultBranch?: string;
+  initialToken?: string | null;
+  initialSubTab?: AdminSubTab;
+  onAdminAuthenticated?: (token: string) => void;
+  onAdminSessionClosed?: () => void;
   onNotify: (message: string, type?: 'success' | 'danger' | 'info') => void;
   onBack?: () => void;
   backLabel?: string;
@@ -82,29 +137,54 @@ interface AdminZoneDraft {
   radius: number;
 }
 
-type AdminSubTab = 'assignments' | 'geofences' | 'attendance';
+type AdminSubTab =
+  | 'dashboard'
+  | 'students'
+  | 'branches'
+  | 'crs'
+  | 'timetables'
+  | 'corrections'
+  | 'geofences'
+  | 'polls'
+  | 'notices'
+  | 'reports';
+
+const ALL_SECTIONS_TARGET = 'ALL SECTIONS';
+
+function isLabZone(zone: GeofenceZone): boolean {
+  return zone.id.includes('-LAB-') || /lab|practical|workshop/i.test(`${zone.name} ${zone.desc}`);
+}
 
 export function AdminCRPanel({
   defaultBranch,
+  initialToken = null,
+  initialSubTab = 'dashboard',
+  onAdminAuthenticated,
+  onAdminSessionClosed,
   onNotify,
   onBack,
   backLabel = 'Back',
   onRosterUpdated,
   onGeofencesUpdated,
 }: AdminCRPanelProps) {
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(initialToken);
   const [statusLoading, setStatusLoading] = useState(true);
   const [adminMode, setAdminMode] = useState<'env' | 'claimed' | 'unclaimed'>('claimed');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  const [subTab, setSubTab] = useState<AdminSubTab>('assignments');
+  const [subTab, setSubTab] = useState<AdminSubTab>(initialSubTab);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [branches, setBranches] = useState<string[]>([]);
   const [rosters, setRosters] = useState<SectionCRRoster[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<string>(defaultBranch || '');
-  const [loadingBranches, setLoadingBranches] = useState(false);
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
 
+  // CR assignment state
   const [rollInputs, setRollInputs] = useState<Record<CRPosition, string>>({
     MAIN_CR: '',
     CO_CR: '',
@@ -117,27 +197,59 @@ export function AdminCRPanel({
   });
   const [busySlot, setBusySlot] = useState<CRPosition | null>(null);
 
-  // Admin geofence management state
+  // Geofence management state
   const [globalEnabled, setGlobalEnabled] = useState(true);
   const [sectionGeofences, setSectionGeofences] = useState<Record<string, SectionGeofenceConfig>>({});
   const [geofenceLogs, setGeofenceLogs] = useState<GeofenceActivityLog[]>([]);
   const [unreadCrNotifications, setUnreadCrNotifications] = useState(0);
   const [zoneDrafts, setZoneDrafts] = useState<Record<string, AdminZoneDraft>>({});
+  const [zoneVenueFilter, setZoneVenueFilter] = useState<'all' | 'classroom' | 'lab'>('all');
   const [newZoneName, setNewZoneName] = useState('');
   const [newZoneDesc, setNewZoneDesc] = useState('');
   const [newZoneLat, setNewZoneLat] = useState('');
   const [newZoneLng, setNewZoneLng] = useState('');
-  const [newZoneRadius, setNewZoneRadius] = useState(40);
+  const [newZoneRadius, setNewZoneRadius] = useState(DEFAULT_GEOFENCE_RADIUS);
   const [logFilter, setLogFilter] = useState<'all' | 'branch' | 'cr'>('all');
   const [geofenceBusy, setGeofenceBusy] = useState(false);
 
-  // Admin all-section attendance monitoring state
+  // Student management & Attendance Reports state
   const [attendanceOverview, setAttendanceOverview] = useState<AdminAttendanceOverview | null>(null);
-  const [attendanceScope, setAttendanceScope] = useState<'branch' | 'all'>('branch');
-  const [attendanceSearch, setAttendanceSearch] = useState('');
-  const [onlyBelow75, setOnlyBelow75] = useState(false);
-  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [studentScope, setStudentScope] = useState<'branch' | 'all'>('all');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentStatusFilter, setStudentStatusFilter] = useState<'all' | 'suspended' | 'pending'>('all');
   const [studentActionBusy, setStudentActionBusy] = useState<string | null>(null);
+  const [confirmRemoveRoll, setConfirmRemoveRoll] = useState<string | null>(null);
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<AdminStudentAttendanceRow | null>(null);
+  const [newBranchName, setNewBranchName] = useState('');
+  const [addingBranch, setAddingBranch] = useState(false);
+  const [recoveryRequests, setRecoveryRequests] = useState<PasswordRecoveryRequestView[]>([]);
+  const [correctionRequests, setCorrectionRequests] = useState<AttendanceCorrectionRequest[]>([]);
+  const [reportScope, setReportScope] = useState<'all' | 'branch'>('all');
+  const [reportOnlyBelow75, setReportOnlyBelow75] = useState(false);
+
+  // Polls & Notices management state
+  const [adminPolls, setAdminPolls] = useState<SectionPollView[]>([]);
+  const [pollTargetBranch, setPollTargetBranch] = useState<string>(ALL_SECTIONS_TARGET);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  const [pollResultsVisibility, setPollResultsVisibility] = useState<PollResultsVisibility>('always');
+  const [pollScopeFilter, setPollScopeFilter] = useState<'all' | 'selected' | 'global'>('all');
+  const [pollBusy, setPollBusy] = useState(false);
+
+  const [adminAnnouncements, setAdminAnnouncements] = useState<SectionAnnouncement[]>([]);
+  const [noticeTargetBranch, setNoticeTargetBranch] = useState<string>(ALL_SECTIONS_TARGET);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeMessage, setNoticeMessage] = useState('');
+  const [noticeAttachments, setNoticeAttachments] = useState<NoticeAttachment[]>([]);
+  const [noticeScopeFilter, setNoticeScopeFilter] = useState<'all' | 'selected' | 'global'>('all');
+  const [noticeBusy, setNoticeBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialToken) {
+      setAdminToken(initialToken);
+    }
+  }, [initialToken]);
 
   useEffect(() => {
     let active = true;
@@ -181,11 +293,16 @@ export function AdminCRPanel({
 
   const loadAdminWorkspace = useCallback(
     async (token: string) => {
-      setLoadingBranches(true);
+      setLoadingWorkspace(true);
       try {
-        const [branchRes, geoRes] = await Promise.all([
+        const [branchRes, geoRes, attRes, pollsRes, annRes, recRes, corRes] = await Promise.all([
           fetchAdminBranches(token),
           fetchAdminGeofences(token),
+          fetchAdminAttendance(token),
+          fetchAdminPolls(token),
+          fetchAdminAnnouncements(token),
+          fetchAdminRecoveryRequests(token).catch(() => ({ requests: [] })),
+          fetchAdminCorrectionRequests(token).catch(() => ({ requests: [] })),
         ]);
         setBranches(branchRes.branches);
         setRosters(branchRes.rosters);
@@ -193,6 +310,11 @@ export function AdminCRPanel({
         setSectionGeofences(geoRes.sections);
         setGeofenceLogs(geoRes.logs);
         setUnreadCrNotifications(geoRes.unreadCrNotifications);
+        setAttendanceOverview(attRes);
+        setAdminPolls(pollsRes.polls);
+        setAdminAnnouncements(annRes.announcements);
+        setRecoveryRequests(recRes.requests);
+        setCorrectionRequests(corRes.requests);
 
         setSelectedBranch((prev) => {
           const resolved =
@@ -217,28 +339,10 @@ export function AdminCRPanel({
           'danger'
         );
       } finally {
-        setLoadingBranches(false);
+        setLoadingWorkspace(false);
       }
     },
     [defaultBranch, onNotify, syncDraftsForBranch]
-  );
-
-  const loadAttendanceMonitor = useCallback(
-    async (token: string, branchFilter?: string) => {
-      setAttendanceLoading(true);
-      try {
-        const res = await fetchAdminAttendance(token, branchFilter);
-        setAttendanceOverview(res);
-      } catch (err) {
-        onNotify(
-          err instanceof Error ? err.message : 'Failed to load Admin attendance monitor.',
-          'danger'
-        );
-      } finally {
-        setAttendanceLoading(false);
-      }
-    },
-    [onNotify]
   );
 
   useEffect(() => {
@@ -246,12 +350,6 @@ export function AdminCRPanel({
       loadAdminWorkspace(adminToken);
     }
   }, [adminToken, loadAdminWorkspace]);
-
-  useEffect(() => {
-    if (!adminToken || subTab !== 'attendance') return;
-    const filterBranch = attendanceScope === 'branch' ? selectedBranch : undefined;
-    loadAttendanceMonitor(adminToken, filterBranch);
-  }, [adminToken, subTab, attendanceScope, selectedBranch, loadAttendanceMonitor]);
 
   const getCurrentDevicePosition = (): Promise<{ lat: number; lng: number }> =>
     new Promise((resolve, reject) => {
@@ -280,6 +378,7 @@ export function AdminCRPanel({
       setAdminPassword('');
       setAdminConfirmPassword('');
       onNotify('Admin passcode configured and signed in.', 'success');
+      onAdminAuthenticated?.(res.token);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to set up Admin passcode.', 'danger');
     } finally {
@@ -294,7 +393,8 @@ export function AdminCRPanel({
       const res = await loginAdmin(adminPassword);
       setAdminToken(res.token);
       setAdminPassword('');
-      onNotify('Signed in to Admin Management panel.', 'success');
+      onNotify('Signed in to Admin Section.', 'success');
+      onAdminAuthenticated?.(res.token);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Admin sign-in failed.', 'danger');
     } finally {
@@ -309,10 +409,14 @@ export function AdminCRPanel({
     setSectionGeofences({});
     setGeofenceLogs([]);
     setUnreadCrNotifications(0);
+    setAttendanceOverview(null);
+    setAdminPolls([]);
+    setAdminAnnouncements([]);
     if (tok) {
       await logoutAdmin(tok).catch(() => {});
     }
     onNotify('Admin session closed.', 'info');
+    onAdminSessionClosed?.();
   };
 
   const handleBranchChange = (nextBranch: string) => {
@@ -517,14 +621,14 @@ export function AdminCRPanel({
     }
   };
 
-  const handleToggleSectionGeofence = async (enabled: boolean) => {
-    if (!adminToken || !selectedBranch) return;
+  const handleToggleSectionGeofence = async (branchName: string, enabled: boolean) => {
+    if (!adminToken || !branchName) return;
     setGeofenceBusy(true);
     try {
-      await toggleAdminSectionGeofence(adminToken, selectedBranch, enabled);
+      await toggleAdminSectionGeofence(adminToken, branchName, enabled);
       await refreshGeofencesAndLogs(adminToken);
       onNotify(
-        `Geofencing ${enabled ? 'enabled' : 'disabled'} for ${selectedBranch}.`,
+        `Geofencing ${enabled ? 'enabled' : 'disabled'} for ${branchName}.`,
         'success'
       );
     } catch (err) {
@@ -561,7 +665,7 @@ export function AdminCRPanel({
         desc: draft.desc,
         lat,
         lng,
-        radius: Number(draft.radius) || 40,
+        radius: Number(draft.radius) || DEFAULT_GEOFENCE_RADIUS,
       });
       await refreshGeofencesAndLogs(adminToken);
       onNotify(`Admin saved geofence override for ${draft.name}.`, 'success');
@@ -587,7 +691,7 @@ export function AdminCRPanel({
         desc: draft.desc,
         lat: pos.lat,
         lng: pos.lng,
-        radius: Number(draft.radius) || 40,
+        radius: Number(draft.radius) || DEFAULT_GEOFENCE_RADIUS,
       });
       await refreshGeofencesAndLogs(adminToken);
       onNotify(`Captured GPS for ${draft.name} (${pos.lat}, ${pos.lng}).`, 'success');
@@ -619,13 +723,13 @@ export function AdminCRPanel({
         desc: newZoneDesc,
         lat,
         lng,
-        radius: Number(newZoneRadius) || 40,
+        radius: Number(newZoneRadius) || DEFAULT_GEOFENCE_RADIUS,
       });
       setNewZoneName('');
       setNewZoneDesc('');
       setNewZoneLat('');
       setNewZoneLng('');
-      setNewZoneRadius(40);
+      setNewZoneRadius(DEFAULT_GEOFENCE_RADIUS);
       await refreshGeofencesAndLogs(adminToken);
       onNotify(`Created geofence zone in ${selectedBranch}.`, 'success');
     } catch (err) {
@@ -664,6 +768,204 @@ export function AdminCRPanel({
     }
   };
 
+  // ==================== ADMIN POLL & NOTICE HANDLERS ====================
+
+  const handleCreateAdminPoll = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    const cleanOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (cleanOptions.length < 2) {
+      onNotify('Provide at least 2 poll options.', 'danger');
+      return;
+    }
+    setPollBusy(true);
+    try {
+      const res = await createAdminPoll(adminToken, {
+        branch: pollTargetBranch,
+        question: pollQuestion,
+        options: cleanOptions,
+        resultsVisibility: pollResultsVisibility,
+      });
+      setAdminPolls((prev) => [res.poll, ...prev]);
+      setPollQuestion('');
+      setPollOptions(['', '']);
+      setPollResultsVisibility('always');
+      onNotify(`Poll published to ${res.poll.branch}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to publish poll.', 'danger');
+    } finally {
+      setPollBusy(false);
+    }
+  };
+
+  const handleToggleAdminPoll = async (poll: SectionPollView) => {
+    if (!adminToken) return;
+    try {
+      const res = await toggleAdminPollClosed(adminToken, poll.id, !poll.closed);
+      setAdminPolls((prev) => prev.map((p) => (p.id === poll.id ? res.poll : p)));
+      onNotify(res.poll.closed ? 'Poll closed.' : 'Poll reopened.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update poll.', 'danger');
+    }
+  };
+
+  const handleDeleteAdminPoll = async (id: string) => {
+    if (!adminToken) return;
+    try {
+      await deleteAdminPoll(adminToken, id);
+      setAdminPolls((prev) => prev.filter((p) => p.id !== id));
+      onNotify('Poll deleted.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete poll.', 'danger');
+    }
+  };
+
+  const handleCreateAdminNotice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setNoticeBusy(true);
+    try {
+      const res = await createAdminAnnouncement(adminToken, {
+        branch: noticeTargetBranch,
+        title: noticeTitle,
+        message: noticeMessage,
+        attachments: noticeAttachments.filter((a) => a.name.trim() && a.url.trim()),
+      });
+      setAdminAnnouncements((prev) => [res.announcement, ...prev]);
+      setNoticeTitle('');
+      setNoticeMessage('');
+      setNoticeAttachments([]);
+      onNotify(`Notice published to ${res.announcement.branch}.`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to publish notice.', 'danger');
+    } finally {
+      setNoticeBusy(false);
+    }
+  };
+
+  const handleDeleteAdminNotice = async (id: string) => {
+    if (!adminToken) return;
+    try {
+      await deleteAdminAnnouncement(adminToken, id);
+      setAdminAnnouncements((prev) => prev.filter((a) => a.id !== id));
+      onNotify('Notice deleted.', 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete notice.', 'danger');
+    }
+  };
+
+  // ==================== STUDENT ACCOUNT ACTIONS ====================
+
+  const handleToggleStudentStatus = async (roll: string, nextActive: boolean) => {
+    if (!adminToken) return;
+    setStudentActionBusy(roll);
+    try {
+      const res = await updateAdminStudentStatus(adminToken, { roll, active: nextActive });
+      setAttendanceOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              students: prev.students.map((s) =>
+                s.roll === roll ? { ...s, active: res.active } : s
+              ),
+            }
+          : prev
+      );
+      onNotify(`Student ${roll} ${res.active ? 'activated' : 'suspended'}.`, 'info');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update student status.', 'danger');
+    } finally {
+      setStudentActionBusy(null);
+    }
+  };
+
+  const handleResetStudentPassword = async (roll: string) => {
+    if (!adminToken) return;
+    setStudentActionBusy(roll);
+    try {
+      await resetAdminStudentPassword(adminToken, { roll });
+      setAttendanceOverview((prev) =>
+        prev
+          ? {
+              ...prev,
+              students: prev.students.map((s) =>
+                s.roll === roll ? { ...s, hasPassword: false } : s
+              ),
+            }
+          : prev
+      );
+      onNotify(
+        `Cleared password for ${roll}. Student can set a new personal password on next sign-in.`,
+        'info'
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to reset student password.', 'danger');
+    } finally {
+      setStudentActionBusy(null);
+    }
+  };
+
+  // ==================== DERIVED ANALYTICS ====================
+
+  const studentCountsByBranch = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const rec of Object.values(STUDENT_DATABASE)) {
+      map[rec.branch] = (map[rec.branch] || 0) + 1;
+    }
+    return map;
+  }, []);
+
+  const branchSummaryRows = useMemo(() => {
+    const rowsByBranch: Record<
+      string,
+      { synced: number; sumPct: number; below75: number }
+    > = {};
+    for (const s of attendanceOverview?.students || []) {
+      if (!rowsByBranch[s.branch]) {
+        rowsByBranch[s.branch] = { synced: 0, sumPct: 0, below75: 0 };
+      }
+      if (s.conductedCredits > 0) {
+        rowsByBranch[s.branch].synced += 1;
+        rowsByBranch[s.branch].sumPct += s.percentage;
+        if (s.percentage < 75) rowsByBranch[s.branch].below75 += 1;
+      }
+    }
+
+    return branches.map((branch) => {
+      const roster = rosters.find((r) => r.branch === branch);
+      const assignedCRs = roster ? CR_POSITIONS.filter((p) => Boolean(roster.slots[p])).length : 0;
+      const activeCRs = roster ? CR_POSITIONS.filter((p) => Boolean(roster.slots[p]?.active)).length : 0;
+      const geoCfg = sectionGeofences[branch];
+      const geoZones = Object.values(geoCfg?.zones || {});
+      const calibratedZones = geoZones.filter((z) => z.lat !== null && z.lng !== null).length;
+      const schedule = SCHEDULES_BY_BRANCH_SECTION[branch];
+      const att = rowsByBranch[branch] || { synced: 0, sumPct: 0, below75: 0 };
+      return {
+        branch,
+        room: schedule?.room || '—',
+        subjectCount: schedule?.subjects.length || 0,
+        registeredStudents: studentCountsByBranch[branch] || 0,
+        assignedCRs,
+        activeCRs,
+        geofenceEnabled: geoCfg?.enabled ?? true,
+        totalZones: geoZones.length,
+        calibratedZones,
+        syncedStudents: att.synced,
+        avgPct: att.synced > 0 ? Number((att.sumPct / att.synced).toFixed(1)) : 0,
+        below75: att.below75,
+      };
+    });
+  }, [attendanceOverview, branches, rosters, sectionGeofences, studentCountsByBranch]);
+
+  const totalAssignedCRsCollege = useMemo(
+    () =>
+      rosters.reduce(
+        (sum, r) => sum + CR_POSITIONS.filter((p) => Boolean(r.slots[p])).length,
+        0
+      ),
+    [rosters]
+  );
+
   if (!adminToken) {
     return (
       <section
@@ -685,7 +987,7 @@ export function AdminCRPanel({
           </h2>
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             {adminMode === 'unclaimed'
-              ? 'First-run setup: create a private Admin passcode to manage CR positions and global geofences.'
+              ? 'First-run setup: create a private Admin passcode to manage students, CR positions, global geofences, polls, notices, and reports.'
               : 'Admin authentication is completely isolated from CR and student accounts.'}
           </p>
         </div>
@@ -794,7 +1096,11 @@ export function AdminCRPanel({
     ? CR_POSITIONS.filter((pos) => Boolean(currentRoster.slots[pos]?.active)).length
     : 0;
   const currentSectionGeofence = selectedBranch ? sectionGeofences[selectedBranch] : undefined;
-  const sectionZonesList = Object.values(currentSectionGeofence?.zones || {});
+  const sectionZonesList = Object.values(currentSectionGeofence?.zones || {}).filter((zone) => {
+    if (zoneVenueFilter === 'lab') return isLabZone(zone);
+    if (zoneVenueFilter === 'classroom') return !isLabZone(zone);
+    return true;
+  });
 
   const filteredLogs = geofenceLogs.filter((entry) => {
     if (logFilter === 'branch' && selectedBranch) {
@@ -806,24 +1112,226 @@ export function AdminCRPanel({
     return true;
   });
 
+  const filteredStudents = (attendanceOverview?.students || []).filter((row) => {
+    if (studentScope === 'branch' && selectedBranch && row.branch !== selectedBranch) return false;
+    if (studentStatusFilter === 'suspended' && row.active) return false;
+    if (studentStatusFilter === 'pending' && row.hasPassword) return false;
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      row.roll.toLowerCase().includes(q) ||
+      row.fullName.toLowerCase().includes(q) ||
+      row.branch.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredPolls = adminPolls.filter((poll) => {
+    if (pollScopeFilter === 'global') return poll.branch === ALL_SECTIONS_TARGET;
+    if (pollScopeFilter === 'selected' && selectedBranch) {
+      return poll.branch === selectedBranch || poll.branch === ALL_SECTIONS_TARGET;
+    }
+    return true;
+  });
+
+  const filteredNotices = adminAnnouncements.filter((ann) => {
+    if (noticeScopeFilter === 'global') return ann.branch === ALL_SECTIONS_TARGET;
+    if (noticeScopeFilter === 'selected' && selectedBranch) {
+      return ann.branch === selectedBranch || ann.branch === ALL_SECTIONS_TARGET;
+    }
+    return true;
+  });
+
+  const filteredReportStudents = (attendanceOverview?.students || []).filter((row) => {
+    if (reportScope === 'branch' && selectedBranch && row.branch !== selectedBranch) return false;
+    if (reportOnlyBelow75 && !(row.conductedCredits > 0 && row.percentage < 75)) return false;
+    return true;
+  });
+
+  const handleExportReportCSV = () => {
+    const header = [
+      'Roll Number',
+      'Full Name',
+      'Branch & Section',
+      'Batch',
+      'Account Active',
+      'Password Configured',
+      'Attended Credits',
+      'Conducted Credits',
+      'Percentage',
+    ];
+    const escapeCsv = (val: string | number | boolean) =>
+      `"${String(val).replace(/"/g, '""')}"`;
+    const rows = filteredReportStudents.map((s) =>
+      [
+        s.roll,
+        s.fullName,
+        s.branch,
+        s.batch,
+        s.active ? 'Active' : 'Suspended',
+        s.hasPassword ? 'Yes' : 'Pending',
+        s.attendedCredits,
+        s.conductedCredits,
+        s.conductedCredits > 0 ? `${s.percentage.toFixed(1)}%` : 'Not synced',
+      ]
+        .map(escapeCsv)
+        .join(',')
+    );
+    const csv = [header.map(escapeCsv).join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `MMMUT_Attendance_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    onNotify('Attendance CSV report downloaded.', 'success');
+  };
+
+  const handleExportReportJSON = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      scope: reportScope === 'branch' ? selectedBranch : ALL_SECTIONS_TARGET,
+      branchSummary: branchSummaryRows,
+      students: filteredReportStudents.map((s) => ({
+        roll: s.roll,
+        fullName: s.fullName,
+        branch: s.branch,
+        batch: s.batch,
+        active: s.active,
+        hasPassword: s.hasPassword,
+        attendedCredits: s.attendedCredits,
+        conductedCredits: s.conductedCredits,
+        percentage: s.percentage,
+        lastSyncedAt: s.lastSyncedAt,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `MMMUT_Attendance_Report_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    onNotify('Sanitized JSON attendance report downloaded.', 'success');
+  };
+
+  const pendingRecoveryCount = recoveryRequests.filter((r) => r.status === 'pending').length;
+  const pendingCorrectionCount = correctionRequests.filter((r) => r.status === 'pending').length;
+
+  const handleSaveStudent = async (payload: {
+    isEdit: boolean;
+    roll: string;
+    fullName: string;
+    branch: string;
+    batch: BatchGroup;
+    gender: StudentGender;
+  }) => {
+    if (!adminToken) return;
+    try {
+      if (payload.isEdit) {
+        await updateAdminStudentRecord(adminToken, payload.roll, {
+          fullName: payload.fullName,
+          branch: payload.branch,
+          batch: payload.batch,
+          gender: payload.gender,
+        });
+        onNotify(`Updated student ${payload.roll}.`, 'success');
+      } else {
+        await createAdminStudent(adminToken, {
+          roll: payload.roll,
+          fullName: payload.fullName,
+          branch: payload.branch,
+          batch: payload.batch,
+          gender: payload.gender,
+        });
+        onNotify(`Added student ${payload.roll}.`, 'success');
+      }
+      await loadAdminWorkspace(adminToken);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to save student record.', 'danger');
+      throw err;
+    }
+  };
+
+  const handleRemoveStudent = async (roll: string) => {
+    if (!adminToken) return;
+    setStudentActionBusy(roll);
+    try {
+      await deleteAdminStudent(adminToken, roll);
+      setConfirmRemoveRoll(null);
+      onNotify(`Removed student record ${roll}.`, 'success');
+      await loadAdminWorkspace(adminToken);
+      onRosterUpdated?.();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to remove student record.', 'danger');
+    } finally {
+      setStudentActionBusy(null);
+    }
+  };
+
+  const handleCreateBranch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || !newBranchName.trim()) return;
+    setAddingBranch(true);
+    try {
+      const res = await createAdminBranch(adminToken, newBranchName.trim());
+      setNewBranchName('');
+      onNotify(`Added branch & section "${res.branch}".`, 'success');
+      await loadAdminWorkspace(adminToken);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to add branch.', 'danger');
+    } finally {
+      setAddingBranch(false);
+    }
+  };
+
+  const adminTabs: Array<{ id: AdminSubTab; label: string; icon: typeof LayoutDashboard }> = [
+    { id: 'dashboard', label: 'Admin Dashboard', icon: LayoutDashboard },
+    {
+      id: 'students',
+      label: `Students${pendingRecoveryCount > 0 ? ` (${pendingRecoveryCount})` : ''}`,
+      icon: Users,
+    },
+    { id: 'branches', label: 'Branch & Section', icon: Layers },
+    { id: 'crs', label: 'CR Management', icon: ShieldCheck },
+    { id: 'timetables', label: 'Timetables', icon: CalendarDays },
+    {
+      id: 'corrections',
+      label: `Corrections${pendingCorrectionCount > 0 ? ` (${pendingCorrectionCount})` : ''}`,
+      icon: ClipboardEdit,
+    },
+    {
+      id: 'geofences',
+      label: `All GPS Zones${unreadCrNotifications > 0 ? ` (${unreadCrNotifications})` : ''}`,
+      icon: MapPin,
+    },
+    { id: 'polls', label: 'All Polls', icon: Vote },
+    { id: 'notices', label: 'All Notices', icon: Megaphone },
+    { id: 'reports', label: 'Attendance Reports', icon: FileSpreadsheet },
+  ];
+
   return (
     <div className="space-y-6">
       <section
-        aria-label="Admin Management controls"
+        aria-label="Admin Section header"
         className="ios-hero-card p-6 sm:p-7 space-y-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--on-hero-muted)]">
               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-              <span>Admin Management &amp; Security</span>
+              <span>Admin Section · College-Wide Control</span>
             </div>
             <h2 className="font-ios-display text-2xl sm:text-3xl text-[var(--on-hero)]">
-              <span className="font-bold">CRs &amp; Global</span>{' '}
-              <span className="font-light text-[var(--on-hero-muted)]">Geofence</span>
+              <span className="font-bold">Admin</span>{' '}
+              <span className="font-light text-[var(--on-hero-muted)]">Control Center</span>
             </h2>
             <p className="text-xs text-[var(--on-hero-muted)]">
-              Assign Main CR, Co-CR, and Girl CR per section. Initial temporary CR password:{' '}
+              Full system access across {branches.length} sections · Initial temporary CR password:{' '}
               <span className="font-mono-tabular font-semibold text-[var(--on-hero)]">
                 {INITIAL_CR_PASSWORD}
               </span>
@@ -844,9 +1352,13 @@ export function AdminCRPanel({
             <button
               type="button"
               onClick={() => loadAdminWorkspace(adminToken)}
+              disabled={loadingWorkspace}
               className="ios-btn px-3.5 py-2 text-xs font-medium bg-white/15 hover:bg-white/25 text-[var(--on-hero)] inline-flex items-center gap-1.5"
             >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${loadingWorkspace ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
               <span>Refresh</span>
             </button>
             <button
@@ -866,13 +1378,13 @@ export function AdminCRPanel({
               htmlFor="admin-branch-select"
               className="block text-[11px] font-normal text-[var(--on-hero-muted)]"
             >
-              Branch &amp; Section
+              Focused Branch &amp; Section
             </label>
             <select
               id="admin-branch-select"
               value={selectedBranch}
               onChange={(e) => handleBranchChange(e.target.value)}
-              disabled={loadingBranches}
+              disabled={loadingWorkspace}
               className="w-full bg-transparent text-sm font-semibold text-[var(--on-hero)] focus:outline-none cursor-pointer"
             >
               {branches.map((b) => (
@@ -885,19 +1397,19 @@ export function AdminCRPanel({
 
           <div className="ios-glass-tile p-4 space-y-1">
             <div className="text-[11px] font-normal text-[var(--on-hero-muted)]">
-              Assigned CRs
+              Section CRs
             </div>
             <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
-              {assignedCount} / 3
+              {assignedCount} / 3 ({activeCount} Active)
             </div>
           </div>
 
           <div className="ios-glass-tile p-4 space-y-1">
             <div className="text-[11px] font-normal text-[var(--on-hero-muted)]">
-              Active CR Accounts
+              Total Students
             </div>
             <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
-              {activeCount} / 3
+              {attendanceOverview?.totalRegisteredStudents ?? Object.keys(STUDENT_DATABASE).length}
             </div>
           </div>
 
@@ -925,8 +1437,7 @@ export function AdminCRPanel({
                 {unreadCrNotifications === 1 ? '' : 's'}
               </div>
               <p className="text-[var(--muted)]">
-                Section CRs updated geofence locations, radius, or status. Review in Geofences &amp;
-                Activity Logs.
+                Section CRs updated geofence locations, radius, or status. Review in All GPS Zones.
               </p>
             </div>
           </div>
@@ -952,299 +1463,532 @@ export function AdminCRPanel({
 
       {/* Admin Sub-tabs */}
       <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'assignments'}
-          onClick={() => setSubTab('assignments')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
-            subTab === 'assignments' ? 'ios-btn-charcoal' : 'ios-btn-soft'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Section CR Assignments</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'geofences'}
-          onClick={() => setSubTab('geofences')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
-            subTab === 'geofences' ? 'ios-btn-charcoal' : 'ios-btn-soft'
-          }`}
-        >
-          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>
-            Geofence Control &amp; Logs
-            {unreadCrNotifications > 0 ? ` (${unreadCrNotifications} New)` : ''}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === 'attendance'}
-          onClick={() => setSubTab('attendance')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
-            subTab === 'attendance' ? 'ios-btn-charcoal' : 'ios-btn-soft'
-          }`}
-        >
-          <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Attendance Monitor</span>
-        </button>
+        {adminTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = subTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSubTab(tab.id)}
+              className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                active ? 'ios-btn-charcoal' : 'ios-btn-soft'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {subTab === 'attendance' && (
-        <section aria-label="Admin all-section attendance monitor" className="ios-card p-6 space-y-5">
+      {/* 1. ADMIN DASHBOARD */}
+      {subTab === 'dashboard' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="ios-card p-5 space-y-1">
+              <div className="text-xs text-[var(--muted)]">Branches &amp; Sections</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--text)]">
+                {branches.length}
+              </div>
+              <div className="text-[11px] text-[var(--sub)]">Active MMMUT sections</div>
+            </div>
+
+            <div className="ios-card p-5 space-y-1">
+              <div className="text-xs text-[var(--muted)]">Assigned CR Slots</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--text)]">
+                {totalAssignedCRsCollege} / {branches.length * 3}
+              </div>
+              <div className="text-[11px] text-[var(--sub)]">Across all sections</div>
+            </div>
+
+            <div className="ios-card p-5 space-y-1">
+              <div className="text-xs text-[var(--muted)]">Synced Attendance Avg</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--accent-ink)]">
+                {(attendanceOverview?.averagePercentage ?? 0).toFixed(1)}%
+              </div>
+              <div className="text-[11px] text-[var(--sub)]">
+                {attendanceOverview?.syncedStudentsCount ?? 0} synced ·{' '}
+                {attendanceOverview?.below75Count ?? 0} below 75%
+              </div>
+            </div>
+
+            <div className="ios-card p-5 space-y-1">
+              <div className="text-xs text-[var(--muted)]">Active Polls &amp; Notices</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--text)]">
+                {adminPolls.length} / {adminAnnouncements.length}
+              </div>
+              <div className="text-[11px] text-[var(--sub)]">Polls / Notices college-wide</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section className="ios-card p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                    Quick Admin Modules
+                  </h3>
+                  <p className="text-xs text-[var(--muted)]">
+                    Jump directly to any college administration workflow.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('students')}
+                  className="ios-well p-3.5 text-left hover:bg-[var(--surface-2)] transition-colors cursor-pointer space-y-1"
+                >
+                  <div className="text-xs font-semibold text-[var(--text)] inline-flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
+                    <span>Student Management</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)]">Suspend/activate &amp; password resets</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSubTab('branches')}
+                  className="ios-well p-3.5 text-left hover:bg-[var(--surface-2)] transition-colors cursor-pointer space-y-1"
+                >
+                  <div className="text-xs font-semibold text-[var(--text)] inline-flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
+                    <span>Branch &amp; Section</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)]">All {branches.length} sections overview</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSubTab('polls')}
+                  className="ios-well p-3.5 text-left hover:bg-[var(--surface-2)] transition-colors cursor-pointer space-y-1"
+                >
+                  <div className="text-xs font-semibold text-[var(--text)] inline-flex items-center gap-1.5">
+                    <Vote className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
+                    <span>All Polls</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)]">College-wide or section polls</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSubTab('notices')}
+                  className="ios-well p-3.5 text-left hover:bg-[var(--surface-2)] transition-colors cursor-pointer space-y-1"
+                >
+                  <div className="text-xs font-semibold text-[var(--text)] inline-flex items-center gap-1.5">
+                    <Megaphone className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
+                    <span>All Notices</span>
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)]">Broadcast notices &amp; moderate</p>
+                </button>
+              </div>
+            </section>
+
+            <section className="ios-card p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                    Master Geofence Status
+                  </h3>
+                  <p className="text-xs text-[var(--muted)]">
+                    {globalEnabled
+                      ? 'GPS attendance geofencing is active across MMMUT.'
+                      : 'Global geofencing is currently paused by Admin.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={geofenceBusy}
+                  onClick={handleToggleGlobal}
+                  className={`ios-btn px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                    globalEnabled ? 'bg-[var(--danger-bg)] text-[var(--danger)]' : 'ios-btn-accent'
+                  }`}
+                >
+                  {globalEnabled ? (
+                    <>
+                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Disable Globally</span>
+                    </>
+                  ) : (
+                    <>
+                      <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Enable Globally</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="ios-well p-4 text-xs space-y-1.5">
+                <div className="font-semibold text-[var(--text)]">
+                  Focused Section: {selectedBranch}
+                </div>
+                <div className="text-[var(--sub)]">
+                  Geofencing:{' '}
+                  <span className="font-semibold">
+                    {currentSectionGeofence?.enabled ?? true ? 'Enabled' : 'Disabled'}
+                  </span>{' '}
+                  · Zones configured:{' '}
+                  <span className="font-mono-tabular font-semibold">
+                    {Object.values(currentSectionGeofence?.zones || {}).length}
+                  </span>{' '}
+                  (Default radius {DEFAULT_GEOFENCE_RADIUS}m)
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* 2. STUDENT MANAGEMENT */}
+      {subTab === 'students' && (
+        <div className="space-y-5">
+        <AdminRecoveryPanel
+          requests={recoveryRequests}
+          loading={loadingWorkspace}
+          onRefresh={() => void loadAdminWorkspace(adminToken)}
+          onApprove={async (id) => {
+            try {
+              const res = await approveAdminRecoveryRequest(adminToken, id);
+              setRecoveryRequests((prev) => prev.map((r) => (r.id === id ? res.request : r)));
+              onNotify('One-time recovery code issued.', 'success');
+              return { recoveryCode: res.recoveryCode, expiresAt: res.expiresAt };
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : 'Approval failed.', 'danger');
+              return null;
+            }
+          }}
+          onReject={async (id) => {
+            try {
+              const res = await rejectAdminRecoveryRequest(adminToken, id);
+              setRecoveryRequests((prev) => prev.map((r) => (r.id === id ? res.request : r)));
+              onNotify('Recovery request rejected.', 'info');
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : 'Rejection failed.', 'danger');
+            }
+          }}
+          onNotify={onNotify}
+        />
+
+        <section aria-label="Student Management" className="ios-card p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                <Users className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
                 <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-                  College Attendance &amp; Student Records Monitor
+                  Student Account &amp; Password Management
                 </h3>
               </div>
               <p className="text-xs text-[var(--muted)]">
-                Monitor synced student attendance across all sections and manage student account
-                access or password resets.
+                Add or edit student records, activate or suspend access, and reset forgotten
+                passwords without ever viewing student credentials.
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setAttendanceScope('branch')}
-                className={`ios-btn px-3 py-1.5 text-xs font-medium ${
-                  attendanceScope === 'branch' ? 'ios-btn-charcoal' : 'ios-btn-soft'
-                }`}
+                onClick={() => {
+                  setEditingStudent(null);
+                  setStudentModalOpen(true);
+                }}
+                className="ios-btn ios-btn-accent px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5"
               >
-                {selectedBranch || 'Selected Section'}
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Add Student</span>
               </button>
               <button
                 type="button"
-                onClick={() => setAttendanceScope('all')}
+                onClick={() => setStudentScope('all')}
                 className={`ios-btn px-3 py-1.5 text-xs font-medium ${
-                  attendanceScope === 'all' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                  studentScope === 'all' ? 'ios-btn-charcoal' : 'ios-btn-soft'
                 }`}
               >
                 All Sections
               </button>
+              <button
+                type="button"
+                onClick={() => setStudentScope('branch')}
+                className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                  studentScope === 'branch' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                }`}
+              >
+                {selectedBranch || 'Selected Section'}
+              </button>
             </div>
           </div>
-
-          {attendanceOverview && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="ios-well p-3.5 space-y-0.5">
-                <div className="text-[11px] text-[var(--muted)]">Registered Students</div>
-                <div className="text-lg font-bold font-mono-tabular text-[var(--text)]">
-                  {attendanceOverview.totalRegisteredStudents}
-                </div>
-              </div>
-              <div className="ios-well p-3.5 space-y-0.5">
-                <div className="text-[11px] text-[var(--muted)]">Synced Records</div>
-                <div className="text-lg font-bold font-mono-tabular text-[var(--text)]">
-                  {attendanceOverview.syncedStudentsCount}
-                </div>
-              </div>
-              <div className="ios-well p-3.5 space-y-0.5">
-                <div className="text-[11px] text-[var(--muted)]">Average Attendance</div>
-                <div className="text-lg font-bold font-mono-tabular text-[var(--accent-ink)]">
-                  {attendanceOverview.averagePercentage.toFixed(1)}%
-                </div>
-              </div>
-              <div className="ios-well p-3.5 space-y-0.5">
-                <div className="text-[11px] text-[var(--muted)]">Below 75%</div>
-                <div className="text-lg font-bold font-mono-tabular text-[var(--danger)]">
-                  {attendanceOverview.below75Count}
-                </div>
-              </div>
-            </div>
-          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <input
               type="search"
-              value={attendanceSearch}
-              onChange={(e) => setAttendanceSearch(e.target.value)}
-              placeholder="Search student name, roll number, or branch..."
-              aria-label="Filter student attendance records"
+              value={studentSearch}
+              onChange={(e) => setStudentSearch(e.target.value)}
+              placeholder="Search roll number, name, or branch..."
+              aria-label="Search registered students"
               className="ios-input px-3.5 py-2 text-xs w-full sm:w-80"
             />
-            <label className="inline-flex items-center gap-2 text-xs text-[var(--sub)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyBelow75}
-                onChange={(e) => setOnlyBelow75(e.target.checked)}
-                className="accent-[var(--accent)]"
-              />
-              <span>Show only synced students below 75%</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'All Students' },
+                  { id: 'pending', label: 'Pending Setup' },
+                  { id: 'suspended', label: 'Suspended' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStudentStatusFilter(f.id)}
+                  className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                    studentStatusFilter === f.id ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {attendanceLoading ? (
+          <div className="text-xs text-[var(--muted)]">
+            Showing {Math.min(filteredStudents.length, 250)} of {filteredStudents.length} matching
+            student records.
+          </div>
+
+          {!attendanceOverview ? (
             <p className="text-xs text-[var(--muted)] py-6 text-center">
-              Loading attendance records...
+              Loading registered students...
             </p>
-          ) : !attendanceOverview ? (
-            <p className="text-xs text-[var(--muted)] py-6 text-center">No data available.</p>
           ) : (
-            <div className="overflow-x-auto max-h-[28rem] overflow-y-auto">
+            <div className="overflow-x-auto max-h-[30rem] overflow-y-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 bg-[var(--surface)] z-10">
                   <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
                     <th className="py-2 pr-3">Roll No</th>
                     <th className="py-2 px-3">Student</th>
-                    <th className="py-2 px-3">Section</th>
-                    <th className="py-2 px-3">Credits</th>
-                    <th className="py-2 px-3">Attendance</th>
+                    <th className="py-2 px-3">Section &amp; Batch</th>
+                    <th className="py-2 px-3">Password Status</th>
                     <th className="py-2 pl-3">Account Controls</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--hairline)]">
-                  {attendanceOverview.students
-                    .filter((row) => {
-                      const q = attendanceSearch.trim().toLowerCase();
-                      const matchesSearch =
-                        !q ||
-                        row.roll.toLowerCase().includes(q) ||
-                        row.fullName.toLowerCase().includes(q) ||
-                        row.branch.toLowerCase().includes(q);
-                      const matches75 =
-                        !onlyBelow75 || (row.conductedCredits > 0 && row.percentage < 75);
-                      return matchesSearch && matches75;
-                    })
-                    .slice(0, 250)
-                    .map((row) => (
-                      <tr key={row.roll} className="hover:bg-[var(--well)]/40 transition-colors">
-                        <td className="py-2.5 pr-3 font-mono-tabular font-semibold text-[var(--text)]">
-                          {row.roll}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="font-medium text-[var(--text)]">{row.fullName}</div>
-                          <div className="text-[11px] font-mono-tabular text-[var(--muted)]">
-                            {row.hasPassword ? 'Password Registered' : 'Pending First Password'}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-[var(--sub)]">
-                          {row.branch} · {row.batch}
-                        </td>
-                        <td className="py-2.5 px-3 font-mono-tabular text-[var(--text)]">
-                          {row.attendedCredits}/{row.conductedCredits}
-                        </td>
-                        <td
-                          className={`py-2.5 px-3 font-mono-tabular font-semibold ${
-                            row.conductedCredits === 0
-                              ? 'text-[var(--muted)]'
-                              : row.percentage >= 75
-                                ? 'text-[var(--safe)]'
-                                : 'text-[var(--danger)]'
-                          }`}
-                        >
-                          {row.conductedCredits > 0 ? `${row.percentage.toFixed(1)}%` : 'Not synced'}
-                        </td>
-                        <td className="py-2.5 pl-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                  {filteredStudents.slice(0, 250).map((row) => (
+                    <tr key={row.roll} className="hover:bg-[var(--well)]/40 transition-colors">
+                      <td className="py-2.5 pr-3 font-mono-tabular font-semibold text-[var(--text)]">
+                        {row.roll}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[var(--text)]">{row.fullName}</td>
+                      <td className="py-2.5 px-3 text-[var(--sub)]">
+                        {row.branch} · {row.batch}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono-tabular text-[11px] text-[var(--muted)]">
+                        {row.hasPassword ? 'Personal Password Set' : 'Pending First Sign-In'}
+                      </td>
+                      <td className="py-2.5 pl-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingStudent(row);
+                              setStudentModalOpen(true);
+                            }}
+                            className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium inline-flex items-center gap-1"
+                          >
+                            <Pencil className="w-3 h-3" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={studentActionBusy === row.roll}
+                            onClick={() => handleToggleStudentStatus(row.roll, !row.active)}
+                            className={`ios-btn px-2.5 py-1 text-[11px] font-medium ${
+                              row.active
+                                ? 'bg-[var(--safe-bg)] text-[var(--safe)]'
+                                : 'bg-[var(--danger-bg)] text-[var(--danger)]'
+                            }`}
+                          >
+                            {row.active ? 'Active' : 'Suspended'}
+                          </button>
+
+                          {row.hasPassword && (
                             <button
                               type="button"
                               disabled={studentActionBusy === row.roll}
-                              onClick={async () => {
-                                if (!adminToken) return;
-                                setStudentActionBusy(row.roll);
-                                try {
-                                  const res = await updateAdminStudentStatus(adminToken, {
-                                    roll: row.roll,
-                                    active: !row.active,
-                                  });
-                                  setAttendanceOverview((prev) =>
-                                    prev
-                                      ? {
-                                          ...prev,
-                                          students: prev.students.map((s) =>
-                                            s.roll === row.roll
-                                              ? { ...s, active: res.active }
-                                              : s
-                                          ),
-                                        }
-                                      : prev
-                                  );
-                                  onNotify(
-                                    `Student ${row.roll} ${res.active ? 'activated' : 'suspended'}.`,
-                                    'info'
-                                  );
-                                } catch (err) {
-                                  onNotify(
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Failed to update student status.',
-                                    'danger'
-                                  );
-                                } finally {
-                                  setStudentActionBusy(null);
-                                }
-                              }}
-                              className={`ios-btn px-2.5 py-1 text-[11px] font-medium ${
-                                row.active
-                                  ? 'bg-[var(--safe-bg)] text-[var(--safe)]'
-                                  : 'bg-[var(--danger-bg)] text-[var(--danger)]'
-                              }`}
+                              onClick={() => handleResetStudentPassword(row.roll)}
+                              className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
                             >
-                              {row.active ? 'Active' : 'Suspended'}
+                              Reset Password
                             </button>
+                          )}
 
-                            {row.hasPassword && (
+                          {confirmRemoveRoll === row.roll ? (
+                            <>
                               <button
                                 type="button"
                                 disabled={studentActionBusy === row.roll}
-                                onClick={async () => {
-                                  if (!adminToken) return;
-                                  setStudentActionBusy(row.roll);
-                                  try {
-                                    await resetAdminStudentPassword(adminToken, { roll: row.roll });
-                                    setAttendanceOverview((prev) =>
-                                      prev
-                                        ? {
-                                            ...prev,
-                                            students: prev.students.map((s) =>
-                                              s.roll === row.roll
-                                                ? { ...s, hasPassword: false }
-                                                : s
-                                            ),
-                                          }
-                                        : prev
-                                    );
-                                    onNotify(
-                                      `Cleared password for ${row.roll}. Student can set a new password on next sign-in.`,
-                                      'info'
-                                    );
-                                  } catch (err) {
-                                    onNotify(
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Failed to reset student password.',
-                                      'danger'
-                                    );
-                                  } finally {
-                                    setStudentActionBusy(null);
-                                  }
-                                }}
+                                onClick={() => void handleRemoveStudent(row.roll)}
+                                className="ios-btn bg-[var(--danger)] text-white px-2.5 py-1 text-[11px] font-semibold"
+                              >
+                                {studentActionBusy === row.roll ? 'Removing...' : 'Confirm'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={studentActionBusy === row.roll}
+                                onClick={() => setConfirmRemoveRoll(null)}
                                 className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
                               >
-                                Reset Password
+                                Cancel
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={studentActionBusy === row.roll}
+                              onClick={() => setConfirmRemoveRoll(row.roll)}
+                              aria-label={`Remove student ${row.roll}`}
+                              className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-2.5 py-1 text-[11px] font-medium inline-flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3 h-3" aria-hidden="true" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           )}
         </section>
+        </div>
       )}
 
-      {subTab === 'assignments' && (
+      {/* 3. BRANCH AND SECTION MANAGEMENT */}
+      {subTab === 'branches' && (
+        <section aria-label="Branch and Section Management" className="ios-card p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Branch &amp; Section Directory ({branches.length} Sections)
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Inspect registered headcount, CR coverage, classroom rooms, and GPS calibration
+                status across every branch and section.
+              </p>
+            </div>
+            <form onSubmit={handleCreateBranch} className="flex items-center gap-2 w-full sm:w-auto">
+              <input
+                type="text"
+                value={newBranchName}
+                onChange={(e) => setNewBranchName(e.target.value)}
+                placeholder="e.g. CSE • Sec-D"
+                aria-label="New branch and section name"
+                className="ios-input px-3 py-2 text-xs flex-1 sm:w-52"
+              />
+              <button
+                type="submit"
+                disabled={addingBranch || !newBranchName.trim()}
+                className="ios-btn ios-btn-accent px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Add Section</span>
+              </button>
+            </form>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
+                  <th className="py-2 pr-3">Branch &amp; Section</th>
+                  <th className="py-2 px-3">Default Room</th>
+                  <th className="py-2 px-3">Students</th>
+                  <th className="py-2 px-3">CRs (Active/Assigned)</th>
+                  <th className="py-2 px-3">GPS Zones</th>
+                  <th className="py-2 pl-3">Manage</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--hairline)]">
+                {branchSummaryRows.map((row) => (
+                  <tr
+                    key={row.branch}
+                    className={`hover:bg-[var(--well)]/40 transition-colors ${
+                      row.branch === selectedBranch ? 'bg-[var(--well)]/60' : ''
+                    }`}
+                  >
+                    <td className="py-3 pr-3 font-semibold text-[var(--text)]">{row.branch}</td>
+                    <td className="py-3 px-3 font-mono-tabular text-[var(--sub)]">
+                      {row.room} ({row.subjectCount} subj)
+                    </td>
+                    <td className="py-3 px-3 font-mono-tabular text-[var(--text)]">
+                      {row.registeredStudents}
+                    </td>
+                    <td className="py-3 px-3 font-mono-tabular text-[var(--sub)]">
+                      {row.activeCRs} / {row.assignedCRs} (of 3)
+                    </td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`font-mono-tabular font-semibold ${
+                          row.geofenceEnabled ? 'text-[var(--safe)]' : 'text-[var(--danger)]'
+                        }`}
+                      >
+                        {row.geofenceEnabled ? 'Enabled' : 'Paused'}
+                      </span>{' '}
+                      <span className="text-[var(--muted)] font-mono-tabular">
+                        · {row.calibratedZones}/{row.totalZones} GPS
+                      </span>
+                    </td>
+                    <td className="py-3 pl-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleBranchChange(row.branch);
+                            setSubTab('crs');
+                          }}
+                          className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
+                        >
+                          CRs
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleBranchChange(row.branch);
+                            setSubTab('geofences');
+                          }}
+                          className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
+                        >
+                          GPS
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleBranchChange(row.branch);
+                            setStudentScope('branch');
+                            setSubTab('students');
+                          }}
+                          className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
+                        >
+                          Students
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* 4. CR MANAGEMENT */}
+      {subTab === 'crs' && (
         <section
           aria-label="Three CR assignment panels"
           className="grid grid-cols-1 lg:grid-cols-3 gap-5"
@@ -1450,9 +2194,9 @@ export function AdminCRPanel({
         </section>
       )}
 
+      {/* 5. ALL GPS ZONE MANAGEMENT */}
       {subTab === 'geofences' && (
         <div className="space-y-6">
-          {/* Global + Section Controls */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <section className="ios-card p-6 flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
@@ -1460,7 +2204,7 @@ export function AdminCRPanel({
                   Global Geofencing Control
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Admin master override across all 16 branches and sections.
+                  Admin master override across all {branches.length} branches and sections.
                 </p>
               </div>
               <button
@@ -1502,7 +2246,10 @@ export function AdminCRPanel({
                 type="button"
                 disabled={geofenceBusy || !selectedBranch}
                 onClick={() =>
-                  handleToggleSectionGeofence(!(currentSectionGeofence?.enabled ?? true))
+                  handleToggleSectionGeofence(
+                    selectedBranch,
+                    !(currentSectionGeofence?.enabled ?? true)
+                  )
                 }
                 className={`ios-btn px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
                   currentSectionGeofence?.enabled
@@ -1560,7 +2307,7 @@ export function AdminCRPanel({
                   type="text"
                   value={newZoneDesc}
                   onChange={(e) => setNewZoneDesc(e.target.value)}
-                  placeholder="Optional room details"
+                  placeholder="Classroom or Laboratory details"
                   className="ios-input w-full px-3 py-2 text-xs"
                 />
               </div>
@@ -1609,7 +2356,9 @@ export function AdminCRPanel({
                   min={15}
                   max={500}
                   value={newZoneRadius}
-                  onChange={(e) => setNewZoneRadius(Number(e.target.value) || 40)}
+                  onChange={(e) =>
+                    setNewZoneRadius(Number(e.target.value) || DEFAULT_GEOFENCE_RADIUS)
+                  }
                   className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
                 />
               </div>
@@ -1644,7 +2393,32 @@ export function AdminCRPanel({
             </form>
           </section>
 
-          {/* Existing Zones for Selected Branch */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-semibold text-[var(--text)]">
+              Zones in {selectedBranch} ({sectionZonesList.length})
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'All Venues' },
+                  { id: 'classroom', label: 'Classrooms' },
+                  { id: 'lab', label: 'Laboratories' },
+                ] as const
+              ).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setZoneVenueFilter(mode.id)}
+                  className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                    zoneVenueFilter === mode.id ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {sectionZonesList.map((zone) => {
               const draft = zoneDrafts[zone.id] || {
@@ -1715,7 +2489,10 @@ export function AdminCRPanel({
                         onChange={(e) =>
                           setZoneDrafts((prev) => ({
                             ...prev,
-                            [zone.id]: { ...draft, radius: Number(e.target.value) || 40 },
+                            [zone.id]: {
+                              ...draft,
+                              radius: Number(e.target.value) || DEFAULT_GEOFENCE_RADIUS,
+                            },
                           }))
                         }
                         className="ios-input w-full px-2.5 py-2 text-xs font-mono-tabular"
@@ -1840,6 +2617,638 @@ export function AdminCRPanel({
           </section>
         </div>
       )}
+
+      {/* 6. ALL POLL MANAGEMENT */}
+      {subTab === 'polls' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <section className="ios-card p-6 space-y-4 lg:col-span-5">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Vote className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Create College / Section Poll
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Publish polls to all sections or target a specific branch and section.
+              </p>
+            </div>
+
+            <form onSubmit={handleCreateAdminPoll} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="admin-poll-branch"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1"
+                >
+                  Target Audience
+                </label>
+                <select
+                  id="admin-poll-branch"
+                  value={pollTargetBranch}
+                  onChange={(e) => setPollTargetBranch(e.target.value)}
+                  className="ios-input w-full px-3.5 py-2 text-xs"
+                >
+                  <option value={ALL_SECTIONS_TARGET}>All Sections (College-Wide)</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-poll-question"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1"
+                >
+                  Poll Question
+                </label>
+                <input
+                  id="admin-poll-question"
+                  type="text"
+                  required
+                  value={pollQuestion}
+                  onChange={(e) => setPollQuestion(e.target.value)}
+                  placeholder="e.g. Preferred slot for campus seminar?"
+                  className="ios-input w-full px-3.5 py-2.5 text-xs"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-medium text-[var(--sub)]">Options</span>
+                {pollOptions.map((opt, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      required={idx < 2}
+                      value={opt}
+                      onChange={(e) => {
+                        const next = [...pollOptions];
+                        next[idx] = e.target.value;
+                        setPollOptions(next);
+                      }}
+                      placeholder={`Option ${idx + 1}`}
+                      className="ios-input flex-1 px-3 py-2 text-xs"
+                    />
+                    {pollOptions.length > 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== idx))}
+                        className="ios-btn ios-btn-soft p-2 text-xs"
+                        aria-label={`Remove option ${idx + 1}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+
+                {pollOptions.length < 6 && (
+                  <button
+                    type="button"
+                    onClick={() => setPollOptions([...pollOptions, ''])}
+                    className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Add Option</span>
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-poll-visibility"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1"
+                >
+                  Result Visibility
+                </label>
+                <select
+                  id="admin-poll-visibility"
+                  value={pollResultsVisibility}
+                  onChange={(e) => setPollResultsVisibility(e.target.value as PollResultsVisibility)}
+                  className="ios-input w-full px-3.5 py-2 text-xs"
+                >
+                  {POLL_RESULTS_VISIBILITY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                disabled={pollBusy}
+                className="ios-btn ios-btn-charcoal w-full py-2.5 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{pollBusy ? 'Publishing...' : 'Publish Poll'}</span>
+              </button>
+            </form>
+          </section>
+
+          <section className="ios-card p-6 space-y-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                All Polls ({filteredPolls.length})
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'global', label: 'All Sections' },
+                    { id: 'selected', label: selectedBranch || 'Selected' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setPollScopeFilter(f.id)}
+                    className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                      pollScopeFilter === f.id ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredPolls.length === 0 ? (
+              <p className="text-xs text-[var(--muted)] py-4">No polls found for this filter.</p>
+            ) : (
+              <div className="space-y-4">
+                {filteredPolls.map((poll) => (
+                  <article key={poll.id} className="ios-well p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-semibold text-[var(--accent-ink)]">
+                          {poll.branch} · {getAuthorPositionLabel(poll.createdByPosition)}
+                        </div>
+                        <div className="text-sm font-semibold text-[var(--text)]">{poll.question}</div>
+                        <div className="text-[11px] text-[var(--muted)]">
+                          By {poll.createdByName} · {poll.totalVotes} vote
+                          {poll.totalVotes === 1 ? '' : 's'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAdminPoll(poll)}
+                          className="ios-btn ios-btn-soft px-2.5 py-1 text-[11px] font-medium"
+                        >
+                          {poll.closed ? 'Reopen' : 'Close'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAdminPoll(poll.id)}
+                          aria-label="Delete poll"
+                          className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] p-1.5 text-xs"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {poll.options.map((opt) => {
+                        const pct =
+                          poll.totalVotes > 0 ? Math.round((opt.votes / poll.totalVotes) * 100) : 0;
+                        return (
+                          <div key={opt.id} className="space-y-1">
+                            <div className="flex justify-between text-xs">
+                              <span className="text-[var(--text)]">{opt.text}</span>
+                              <span className="font-mono-tabular text-[var(--sub)]">
+                                {opt.votes} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[var(--surface)] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[var(--accent)]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* 7. ALL NOTICE MANAGEMENT */}
+      {subTab === 'notices' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <section className="ios-card p-6 space-y-4 lg:col-span-5">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Publish Official Notice
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted)]">
+                Send announcements to all sections or target a specific branch and section.
+              </p>
+            </div>
+
+            <form onSubmit={handleCreateAdminNotice} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="admin-notice-branch"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1"
+                >
+                  Target Audience
+                </label>
+                <select
+                  id="admin-notice-branch"
+                  value={noticeTargetBranch}
+                  onChange={(e) => setNoticeTargetBranch(e.target.value)}
+                  className="ios-input w-full px-3.5 py-2 text-xs"
+                >
+                  <option value={ALL_SECTIONS_TARGET}>All Sections (College-Wide)</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-notice-title"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1"
+                >
+                  Notice Title
+                </label>
+                <input
+                  id="admin-notice-title"
+                  type="text"
+                  required
+                  value={noticeTitle}
+                  onChange={(e) => setNoticeTitle(e.target.value)}
+                  placeholder="e.g. Mid-Semester Schedule Circular"
+                  className="ios-input w-full px-3.5 py-2.5 text-xs"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="admin-notice-message"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1"
+                >
+                  Message
+                </label>
+                <textarea
+                  id="admin-notice-message"
+                  required
+                  rows={4}
+                  value={noticeMessage}
+                  onChange={(e) => setNoticeMessage(e.target.value)}
+                  placeholder="Write official notice details..."
+                  className="ios-input w-full px-3.5 py-2.5 text-xs resize-none"
+                />
+              </div>
+
+              <AttachmentFieldsEditor
+                idPrefix="admin-notice"
+                attachments={noticeAttachments}
+                onChange={setNoticeAttachments}
+              />
+
+              <button
+                type="submit"
+                disabled={noticeBusy}
+                className="ios-btn ios-btn-charcoal w-full py-2.5 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{noticeBusy ? 'Publishing...' : 'Publish Notice'}</span>
+              </button>
+            </form>
+          </section>
+
+          <section className="ios-card p-6 space-y-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                All Notices ({filteredNotices.length})
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'global', label: 'All Sections' },
+                    { id: 'selected', label: selectedBranch || 'Selected' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setNoticeScopeFilter(f.id)}
+                    className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                      noticeScopeFilter === f.id ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredNotices.length === 0 ? (
+              <p className="text-xs text-[var(--muted)] py-4">No notices published yet for this filter.</p>
+            ) : (
+              <div className="space-y-3">
+                {filteredNotices.map((ann) => (
+                  <article key={ann.id} className="ios-well p-4 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-semibold text-[var(--accent-ink)]">
+                          {ann.branch} · {getAuthorPositionLabel(ann.createdByPosition)}
+                        </div>
+                        <div className="text-sm font-semibold text-[var(--text)]">{ann.title}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAdminNotice(ann.id)}
+                        aria-label="Delete notice"
+                        className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] p-1.5 text-xs"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-[var(--sub)] whitespace-pre-wrap leading-relaxed">
+                      {ann.message}
+                    </p>
+                    {Array.isArray(ann.attachments) && ann.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {ann.attachments
+                          .filter((att) => /^https?:\/\//i.test(att.url))
+                          .map((att) => (
+                            <a
+                              key={att.id}
+                              href={att.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-ink)] bg-[var(--well)] px-2.5 py-1 rounded-lg border border-[var(--border)] hover:underline"
+                            >
+                              <Paperclip className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate max-w-[200px]">{att.name}</span>
+                              {att.type && (
+                                <span className="text-[10px] text-[var(--muted)]">{att.type}</span>
+                              )}
+                            </a>
+                          ))}
+                      </div>
+                    )}
+                    <div className="text-[11px] text-[var(--muted)]">
+                      {ann.createdByName} · {new Date(ann.createdAt).toLocaleString()}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* 8. ATTENDANCE REPORTS */}
+      {subTab === 'reports' && (
+        <div className="space-y-5">
+          <section className="ios-card p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
+                  <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                    College Attendance Reports &amp; Exports
+                  </h3>
+                </div>
+                <p className="text-xs text-[var(--muted)]">
+                  Branch-wise and student-wise attendance compliance summary. Exports omit all
+                  credentials and private keys.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportReportCSV}
+                  className="ios-btn ios-btn-charcoal px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportReportJSON}
+                  className="ios-btn ios-btn-soft px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Export JSON</span>
+                </button>
+              </div>
+            </div>
+
+            {attendanceOverview && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="ios-well p-3.5 space-y-0.5">
+                  <div className="text-[11px] text-[var(--muted)]">Registered Students</div>
+                  <div className="text-lg font-bold font-mono-tabular text-[var(--text)]">
+                    {attendanceOverview.totalRegisteredStudents}
+                  </div>
+                </div>
+                <div className="ios-well p-3.5 space-y-0.5">
+                  <div className="text-[11px] text-[var(--muted)]">Synced Records</div>
+                  <div className="text-lg font-bold font-mono-tabular text-[var(--text)]">
+                    {attendanceOverview.syncedStudentsCount}
+                  </div>
+                </div>
+                <div className="ios-well p-3.5 space-y-0.5">
+                  <div className="text-[11px] text-[var(--muted)]">Average Attendance</div>
+                  <div className="text-lg font-bold font-mono-tabular text-[var(--accent-ink)]">
+                    {attendanceOverview.averagePercentage.toFixed(1)}%
+                  </div>
+                </div>
+                <div className="ios-well p-3.5 space-y-0.5">
+                  <div className="text-[11px] text-[var(--muted)]">Below 75%</div>
+                  <div className="text-lg font-bold font-mono-tabular text-[var(--danger)]">
+                    {attendanceOverview.below75Count}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Branch breakdown table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
+                    <th className="py-2 pr-3">Branch &amp; Section</th>
+                    <th className="py-2 px-3">Registered</th>
+                    <th className="py-2 px-3">Synced</th>
+                    <th className="py-2 px-3">Avg Attendance</th>
+                    <th className="py-2 pl-3">Below 75%</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--hairline)]">
+                  {branchSummaryRows.map((row) => (
+                    <tr key={row.branch} className="hover:bg-[var(--well)]/40 transition-colors">
+                      <td className="py-2.5 pr-3 font-medium text-[var(--text)]">{row.branch}</td>
+                      <td className="py-2.5 px-3 font-mono-tabular text-[var(--sub)]">
+                        {row.registeredStudents}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono-tabular text-[var(--sub)]">
+                        {row.syncedStudents}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono-tabular font-semibold text-[var(--text)]">
+                        {row.syncedStudents > 0 ? `${row.avgPct.toFixed(1)}%` : '—'}
+                      </td>
+                      <td
+                        className={`py-2.5 pl-3 font-mono-tabular font-semibold ${
+                          row.below75 > 0 ? 'text-[var(--danger)]' : 'text-[var(--safe)]'
+                        }`}
+                      >
+                        {row.below75}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {/* Student-level report drilldown */}
+          <section className="ios-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h4 className="font-ios-display text-base font-bold text-[var(--text)]">
+                Student Report Drilldown
+              </h4>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReportScope('all')}
+                  className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                    reportScope === 'all' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                  }`}
+                >
+                  All Sections
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportScope('branch')}
+                  className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                    reportScope === 'branch' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                  }`}
+                >
+                  {selectedBranch || 'Selected Section'}
+                </button>
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--sub)] cursor-pointer pl-2">
+                  <input
+                    type="checkbox"
+                    checked={reportOnlyBelow75}
+                    onChange={(e) => setReportOnlyBelow75(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  <span>Only below 75%</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-[24rem] overflow-y-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 bg-[var(--surface)] z-10">
+                  <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
+                    <th className="py-2 pr-3">Roll No</th>
+                    <th className="py-2 px-3">Student</th>
+                    <th className="py-2 px-3">Section</th>
+                    <th className="py-2 px-3">Credits</th>
+                    <th className="py-2 pl-3">Attendance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--hairline)]">
+                  {filteredReportStudents.slice(0, 250).map((row) => (
+                    <tr key={row.roll} className="hover:bg-[var(--well)]/40 transition-colors">
+                      <td className="py-2.5 pr-3 font-mono-tabular font-semibold text-[var(--text)]">
+                        {row.roll}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[var(--text)]">{row.fullName}</td>
+                      <td className="py-2.5 px-3 text-[var(--sub)]">
+                        {row.branch} · {row.batch}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono-tabular text-[var(--text)]">
+                        {row.attendedCredits}/{row.conductedCredits}
+                      </td>
+                      <td
+                        className={`py-2.5 pl-3 font-mono-tabular font-semibold ${
+                          row.conductedCredits === 0
+                            ? 'text-[var(--muted)]'
+                            : row.percentage >= 75
+                              ? 'text-[var(--safe)]'
+                              : 'text-[var(--danger)]'
+                        }`}
+                      >
+                        {row.conductedCredits > 0 ? `${row.percentage.toFixed(1)}%` : 'Not synced'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* 9. TIMETABLE MANAGEMENT */}
+      {subTab === 'timetables' && adminToken && (
+        <TimetableEditorTab
+          adminToken={adminToken}
+          branch={selectedBranch}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* 10. CR ATTENDANCE CORRECTION REQUESTS */}
+      {subTab === 'corrections' && adminToken && (
+        <CorrectionRequestsPanel
+          mode="admin"
+          requests={correctionRequests}
+          loading={loadingWorkspace}
+          onRefresh={() => void loadAdminWorkspace(adminToken)}
+          onResolveRequest={async (id, decision, adminNote) => {
+            try {
+              const res = await resolveAdminCorrectionRequest(adminToken, id, {
+                decision,
+                adminNote,
+              });
+              setCorrectionRequests((prev) => prev.map((r) => (r.id === id ? res.request : r)));
+              onNotify(
+                decision === 'approve'
+                  ? 'Correction approved and attendance ledger updated.'
+                  : 'Correction request rejected.',
+                decision === 'approve' ? 'success' : 'info'
+              );
+              await loadAdminWorkspace(adminToken);
+            } catch (err) {
+              onNotify(err instanceof Error ? err.message : 'Unable to resolve request.', 'danger');
+            }
+          }}
+        />
+      )}
+
+      <AdminStudentModal
+        open={studentModalOpen}
+        editingStudent={editingStudent}
+        branches={branches}
+        defaultBranch={selectedBranch}
+        onClose={() => setStudentModalOpen(false)}
+        onSave={handleSaveStudent}
+      />
     </div>
   );
 }

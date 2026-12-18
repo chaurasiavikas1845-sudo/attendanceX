@@ -5652,11 +5652,11 @@ export const SCHEDULES_BY_BRANCH_SECTION: Record<string, BranchSchedule> = {
 };
 
 export const DEFAULT_ZONES: Record<string, GeofenceZone> = {
-      'TL-205': { id: 'TL-205', name: 'Classroom TL-205', desc: 'Main Lecture & Tutorial Hall (Section B)', lat: null, lng: null, radius: 40 },
-      'PHYSICS-LAB': { id: 'PHYSICS-LAB', name: 'Physics Lab', desc: 'BSM-181 Practical Laboratory', lat: null, lng: null, radius: 40 },
-      'CAD-LAB': { id: 'CAD-LAB', name: 'CAD Lab (AutoCAD)', desc: 'BME-157 Engineering Graphics Lab', lat: null, lng: null, radius: 40 },
-      'COMP-LAB': { id: 'COMP-LAB', name: 'Computer Lab (C Lab)', desc: 'BIT-156 Programming in C Lab', lat: null, lng: null, radius: 40 },
-      'WORKSHOP-LAB': { id: 'WORKSHOP-LAB', name: 'Workshop / Innovation Lab', desc: 'Legacy workshop zone', lat: null, lng: null, radius: 50 },
-      'CLASSROOM': { id: 'CLASSROOM', name: 'Assigned Classroom', desc: 'Set the GPS location for the classroom shown in your weekly routine.', lat: null, lng: null, radius: 40 },
-      'PRACTICAL-LAB': { id: 'PRACTICAL-LAB', name: 'Practical Lab', desc: 'Set the GPS location for the practical / lab venue shown in your weekly routine.', lat: null, lng: null, radius: 50 }
+      'TL-205': { id: 'TL-205', name: 'Classroom TL-205', desc: 'Main Lecture & Tutorial Hall (Section B)', lat: null, lng: null, radius: 60 },
+      'PHYSICS-LAB': { id: 'PHYSICS-LAB', name: 'Physics Lab', desc: 'BSM-181 Practical Laboratory', lat: null, lng: null, radius: 60 },
+      'CAD-LAB': { id: 'CAD-LAB', name: 'CAD Lab (AutoCAD)', desc: 'BME-157 Engineering Graphics Lab', lat: null, lng: null, radius: 60 },
+      'COMP-LAB': { id: 'COMP-LAB', name: 'Computer Lab (C Lab)', desc: 'BIT-156 Programming in C Lab', lat: null, lng: null, radius: 60 },
+      'WORKSHOP-LAB': { id: 'WORKSHOP-LAB', name: 'Workshop / Innovation Lab', desc: 'Legacy workshop zone', lat: null, lng: null, radius: 60 },
+      'CLASSROOM': { id: 'CLASSROOM', name: 'Assigned Classroom', desc: 'Set the GPS location for the classroom shown in your weekly routine.', lat: null, lng: null, radius: 60 },
+      'PRACTICAL-LAB': { id: 'PRACTICAL-LAB', name: 'Practical Lab', desc: 'Set the GPS location for the practical / lab venue shown in your weekly routine.', lat: null, lng: null, radius: 60 }
     };

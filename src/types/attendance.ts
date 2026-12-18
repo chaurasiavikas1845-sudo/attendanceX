@@ -2,7 +2,20 @@ export type ThemeMode = 'light' | 'dark';
 
 export type BatchGroup = 'P1/T1' | 'P2/T2';
 
-export type TabId = 'dashboard' | 'holidays' | 'zones' | 'section' | 'about' | 'history';
+export type TabId =
+  | 'dashboard'
+  | 'timetable'
+  | 'polls'
+  | 'notices'
+  | 'profile'
+  | 'password'
+  | 'holidays'
+  | 'zones'
+  | 'section'
+  | 'about'
+  | 'history'
+  | 'cr'
+  | 'admin';
 
 export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'CANCELLED';
 
@@ -213,6 +226,17 @@ export interface PollOptionView {
   votes: number;
 }
 
+export type AnnouncementAuthorPosition = CRPosition | 'ADMIN';
+
+export type PollResultsVisibility = 'always' | 'after_vote' | 'after_close';
+
+export interface NoticeAttachment {
+  id: string;
+  name: string;
+  url: string;
+  type?: string;
+}
+
 export interface SectionPollView {
   id: string;
   branch: string;
@@ -220,10 +244,12 @@ export interface SectionPollView {
   options: PollOptionView[];
   createdByRoll: string;
   createdByName: string;
-  createdByPosition: CRPosition;
+  createdByPosition: AnnouncementAuthorPosition;
   createdAt: string;
   closed: boolean;
   totalVotes: number;
+  resultsVisibility?: PollResultsVisibility;
+  resultsVisible?: boolean;
   userVotedOptionId?: string | null;
 }
 
@@ -234,8 +260,9 @@ export interface SectionAnnouncement {
   message: string;
   createdByRoll: string;
   createdByName: string;
-  createdByPosition: CRPosition;
+  createdByPosition: AnnouncementAuthorPosition;
   createdAt: string;
+  attachments?: NoticeAttachment[];
 }
 
 export interface SectionStudentAttendanceRow {
@@ -273,3 +300,74 @@ export interface AdminAttendanceOverview {
   students: AdminStudentAttendanceRow[];
 }
 
+export type PasswordRecoveryStatus = 'pending' | 'approved' | 'rejected' | 'used' | 'expired';
+
+export interface PasswordRecoveryRequestView {
+  id: string;
+  roll: string;
+  fullName: string;
+  branch: string;
+  note: string;
+  status: PasswordRecoveryStatus;
+  requestedAt: string;
+  resolvedAt: string | null;
+  expiresAt: string | null;
+  attemptsUsed: number;
+  maxAttempts: number;
+}
+
+export type CorrectionRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AttendanceCorrectionRequest {
+  id: string;
+  roll: string;
+  studentName: string;
+  branch: string;
+  subject: string;
+  dateKey: string;
+  requestedAttendedCredits: number;
+  requestedConductedCredits: number;
+  currentAttendedCredits: number;
+  currentConductedCredits: number;
+  reason: string;
+  requestedByRoll: string;
+  requestedByName: string;
+  requestedByPosition: CRPosition;
+  status: CorrectionRequestStatus;
+  adminNote: string;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface StudentRecordInput {
+  roll: string;
+  fullName: string;
+  branch: string;
+  section?: string;
+  batch: BatchGroup;
+  gender: StudentGender;
+}
+
+export interface TimetableBranchOverride {
+  upsertedSlots: TimetableSlot[];
+  deletedSlotIds: string[];
+  defaultRoom?: string;
+}
+
+export interface EffectiveBranchTimetable {
+  branch: string;
+  section: string;
+  room: string;
+  subjects: SubjectInfo[];
+  slots: TimetableSlot[];
+  customSlotIds: string[];
+  deletedSlotIds: string[];
+}
+
+export type FirestoreConnectionState = 'checking' | 'connected' | 'offline' | 'error';
+
+export interface FirestoreConnectionSnapshot {
+  state: FirestoreConnectionState;
+  error: string | null;
+  lastCheckedAt: string | null;
+}

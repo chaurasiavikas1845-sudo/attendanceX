@@ -8,13 +8,19 @@ import type { NextFunction, Request, Response } from 'express';
 import { SCHEDULES_BY_BRANCH_SECTION } from './src/data/schedules.ts';
 import { STUDENT_DATABASE, extractSectionFromBranch } from './src/data/students.ts';
 import type {
+  AnnouncementAuthorPosition,
+  AttendanceCorrectionRequest,
   CRAssignmentPublic,
   CRPosition,
   CRSessionProfile,
+  EffectiveBranchTimetable,
   GeofenceActivityLog,
   GeofenceActorRole,
   GeofenceLogAction,
   GeofenceZone,
+  PasswordRecoveryRequestView,
+  PasswordRecoveryStatus,
+  PollResultsVisibility,
   SectionAnnouncement,
   SectionAttendanceSummary,
   SectionCRRoster,
@@ -23,17 +29,25 @@ import type {
   SectionPollView,
   StudentGender,
   StudentRecord,
+  TimetableBranchOverride,
   TimetableSlot,
 } from './src/types/attendance.ts';
 import {
   CR_POSITIONS,
+  DEFAULT_GEOFENCE_RADIUS,
   INITIAL_CR_PASSWORD,
   canCRAccessSection,
+  canStudentViewPollResults,
   createEmptySectionSlots,
   normalizeBranchList,
+  normalizePollResultsVisibility,
+  sanitizeNoticeAttachments,
   validateCRAssignment,
   validateCRPasswordChange,
+  validateCorrectionRequestInput,
   validateGeofenceZoneInput,
+  validateStudentRecordInput,
+  validateTimetableSlotInput,
 } from './src/utils/crLogic.ts';
 
 interface StoredCRAssignment {
@@ -63,9 +77,10 @@ interface StoredPoll {
   votesByRoll: Record<string, string>;
   createdByRoll: string;
   createdByName: string;
-  createdByPosition: CRPosition;
+  createdByPosition: AnnouncementAuthorPosition;
   createdAt: string;
   closed: boolean;
+  resultsVisibility?: PollResultsVisibility;
 }
 
 interface StoredStudentAttendance {
@@ -88,6 +103,21 @@ interface StoredStudentAccount {
   lastLoginAt: string;
 }
 
+interface StoredPasswordRecoveryRequest {
+  id: string;
+  roll: string;
+  fullName: string;
+  branch: string;
+  note: string;
+  status: PasswordRecoveryStatus;
+  requestedAt: string;
+  resolvedAt: string | null;
+  expiresAt: string | null;
+  codeHash: string | null;
+  attemptsUsed: number;
+  maxAttempts: number;
+}
+
 interface CRStoreData {
   adminPasswordHash: string | null;
   assignments: Record<string, Record<CRPosition, StoredCRAssignment | null>>;
@@ -98,6 +128,13 @@ interface CRStoreData {
   geofenceGlobalEnabled: boolean;
   sectionGeofences: Record<string, SectionGeofenceConfig>;
   geofenceLogs: GeofenceActivityLog[];
+  customStudents: Record<string, StudentRecord>;
+  studentOverrides: Record<string, Partial<StudentRecord>>;
+  deletedStudentRolls: string[];
+  customBranches: string[];
+  timetableOverrides: Record<string, TimetableBranchOverride>;
+  recoveryRequests: StoredPasswordRecoveryRequest[];
+  correctionRequests: AttendanceCorrectionRequest[];
 }
 
 interface AdminSession {
@@ -217,7 +254,7 @@ function buildSectionDefaultZones(branch: string): Record<string, GeofenceZone> 
       desc: `${isLab ? 'Practical lab' : 'Classroom'} location for ${department}`,
       lat: null,
       lng: null,
-      radius: 40,
+      radius: DEFAULT_GEOFENCE_RADIUS,
       isCustom: false,
     };
   }
@@ -261,13 +298,24 @@ function toPublicSlots(slots: Record<CRPosition, StoredCRAssignment | null> | un
   };
 }
 
-function toPollView(poll: StoredPoll, viewerRoll?: string): SectionPollView {
+function toPollView(
+  poll: StoredPoll,
+  viewerRoll?: string,
+  isPrivilegedViewer = true
+): SectionPollView {
   const counts: Record<string, number> = {};
   for (const opt of poll.options) counts[opt.id] = 0;
   for (const optId of Object.values(poll.votesByRoll || {})) {
     if (counts[optId] !== undefined) counts[optId] += 1;
   }
-  const totalVotes = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const userVotedOptionId = viewerRoll ? poll.votesByRoll?.[viewerRoll] ?? null : null;
+  const resultsVisibility = normalizePollResultsVisibility(poll.resultsVisibility);
+  const resultsVisible =
+    isPrivilegedViewer ||
+    canStudentViewPollResults(resultsVisibility, poll.closed, Boolean(userVotedOptionId));
+  const totalVotes = resultsVisible
+    ? Object.values(counts).reduce((sum, n) => sum + n, 0)
+    : 0;
   return {
     id: poll.id,
     branch: poll.branch,
@@ -275,15 +323,17 @@ function toPollView(poll: StoredPoll, viewerRoll?: string): SectionPollView {
     options: poll.options.map((opt) => ({
       id: opt.id,
       text: opt.text,
-      votes: counts[opt.id] || 0,
+      votes: resultsVisible ? counts[opt.id] || 0 : 0,
     })),
     createdByRoll: poll.createdByRoll,
     createdByName: poll.createdByName,
     createdByPosition: poll.createdByPosition,
     createdAt: poll.createdAt,
     closed: poll.closed,
+    resultsVisibility,
+    resultsVisible,
     totalVotes,
-    userVotedOptionId: viewerRoll ? poll.votesByRoll?.[viewerRoll] ?? null : null,
+    userVotedOptionId,
   };
 }
 
@@ -343,6 +393,13 @@ export function createApp(options: CreateAppOptions = {}) {
       geofenceGlobalEnabled: true,
       sectionGeofences,
       geofenceLogs: [],
+      customStudents: {},
+      studentOverrides: {},
+      deletedStudentRolls: [],
+      customBranches: [],
+      timetableOverrides: {},
+      recoveryRequests: [],
+      correctionRequests: [],
     };
   };
 
@@ -420,7 +477,9 @@ export function createApp(options: CreateAppOptions = {}) {
                   lat: typeof z.lat === 'number' && Number.isFinite(z.lat) ? z.lat : null,
                   lng: typeof z.lng === 'number' && Number.isFinite(z.lng) ? z.lng : null,
                   radius:
-                    typeof z.radius === 'number' && Number.isFinite(z.radius) ? z.radius : 40,
+                    typeof z.radius === 'number' && Number.isFinite(z.radius)
+                      ? z.radius
+                      : DEFAULT_GEOFENCE_RADIUS,
                   isCustom: Boolean(z.isCustom ?? !defaultZones[zid]),
                 };
               }
@@ -440,6 +499,132 @@ export function createApp(options: CreateAppOptions = {}) {
       if (Array.isArray(parsed.geofenceLogs)) {
         base.geofenceLogs = parsed.geofenceLogs.slice(0, 1000);
       }
+      if (parsed.customStudents && typeof parsed.customStudents === 'object') {
+        for (const [k, s] of Object.entries(parsed.customStudents)) {
+          if (isSafeKey(k) && s && typeof s === 'object' && s.fullName && s.branch) {
+            base.customStudents[k] = {
+              fullName: String(s.fullName),
+              branch: String(s.branch),
+              section: s.section ? String(s.section) : extractSectionFromBranch(String(s.branch)),
+              batch: s.batch === 'P2/T2' ? 'P2/T2' : 'P1/T1',
+              gender: s.gender === 'female' ? 'female' : 'male',
+            };
+          }
+        }
+      }
+      if (parsed.studentOverrides && typeof parsed.studentOverrides === 'object') {
+        for (const [k, ov] of Object.entries(parsed.studentOverrides)) {
+          if (isSafeKey(k) && ov && typeof ov === 'object') {
+            base.studentOverrides[k] = {
+              ...(typeof ov.fullName === 'string' ? { fullName: ov.fullName } : {}),
+              ...(typeof ov.branch === 'string' ? { branch: ov.branch } : {}),
+              ...(typeof ov.section === 'string' ? { section: ov.section } : {}),
+              ...(ov.batch === 'P1/T1' || ov.batch === 'P2/T2' ? { batch: ov.batch } : {}),
+              ...(ov.gender === 'male' || ov.gender === 'female' ? { gender: ov.gender } : {}),
+            };
+          }
+        }
+      }
+      if (Array.isArray(parsed.deletedStudentRolls)) {
+        base.deletedStudentRolls = Array.from(
+          new Set(
+            parsed.deletedStudentRolls
+              .map((r) => String(r || '').trim().toLowerCase())
+              .filter((r) => r && isSafeKey(r))
+          )
+        );
+      }
+      if (Array.isArray(parsed.customBranches)) {
+        for (const b of parsed.customBranches) {
+          const name = String(b || '').trim();
+          if (name && name.length >= 2 && name.length <= 80 && !base.customBranches.includes(name)) {
+            base.customBranches.push(name);
+            if (!allBranches.includes(name)) {
+              allBranches.push(name);
+            }
+            if (!base.assignments[name]) {
+              base.assignments[name] = { MAIN_CR: null, CO_CR: null, GIRL_CR: null };
+            }
+            if (!base.sectionGeofences[name]) {
+              base.sectionGeofences[name] = {
+                branch: name,
+                enabled: true,
+                zones: buildSectionDefaultZones(name),
+                updatedAt: null,
+                updatedByRole: null,
+                updatedById: null,
+                updatedByName: null,
+              };
+            }
+          }
+        }
+        allBranches.sort();
+      }
+      if (parsed.assignments && typeof parsed.assignments === 'object') {
+        for (const branch of base.customBranches) {
+          const savedBranch = parsed.assignments[branch];
+          if (savedBranch && typeof savedBranch === 'object') {
+            base.assignments[branch] = {
+              MAIN_CR: normalizeLoadedAssignment(savedBranch.MAIN_CR),
+              CO_CR: normalizeLoadedAssignment(savedBranch.CO_CR),
+              GIRL_CR: normalizeLoadedAssignment(savedBranch.GIRL_CR),
+            };
+          }
+        }
+      }
+      if (parsed.sectionGeofences && typeof parsed.sectionGeofences === 'object') {
+        for (const branch of base.customBranches) {
+          const savedCfg = parsed.sectionGeofences[branch];
+          if (savedCfg && typeof savedCfg === 'object') {
+            const mergedZones: Record<string, GeofenceZone> = {};
+            if (savedCfg.zones && typeof savedCfg.zones === 'object') {
+              for (const [zid, z] of Object.entries(savedCfg.zones)) {
+                if (!isSafeKey(zid) || !z || typeof z !== 'object') continue;
+                mergedZones[zid] = {
+                  id: zid,
+                  name: String(z.name || zid),
+                  desc: String(z.desc || ''),
+                  lat: typeof z.lat === 'number' && Number.isFinite(z.lat) ? z.lat : null,
+                  lng: typeof z.lng === 'number' && Number.isFinite(z.lng) ? z.lng : null,
+                  radius:
+                    typeof z.radius === 'number' && Number.isFinite(z.radius)
+                      ? z.radius
+                      : DEFAULT_GEOFENCE_RADIUS,
+                  isCustom: Boolean(z.isCustom),
+                };
+              }
+            }
+            base.sectionGeofences[branch] = {
+              branch,
+              enabled: typeof savedCfg.enabled === 'boolean' ? savedCfg.enabled : true,
+              zones: mergedZones,
+              updatedAt: savedCfg.updatedAt ?? null,
+              updatedByRole: savedCfg.updatedByRole ?? null,
+              updatedById: savedCfg.updatedById ?? null,
+              updatedByName: savedCfg.updatedByName ?? null,
+            };
+          }
+        }
+      }
+      if (parsed.timetableOverrides && typeof parsed.timetableOverrides === 'object') {
+        for (const [branch, ov] of Object.entries(parsed.timetableOverrides)) {
+          if (branch && ov && typeof ov === 'object') {
+            base.timetableOverrides[branch] = {
+              upsertedSlots: Array.isArray(ov.upsertedSlots) ? ov.upsertedSlots : [],
+              deletedSlotIds: Array.isArray(ov.deletedSlotIds)
+                ? ov.deletedSlotIds.map((id) => String(id))
+                : [],
+              ...(typeof ov.defaultRoom === 'string' ? { defaultRoom: ov.defaultRoom } : {}),
+            };
+          }
+        }
+      }
+      if (Array.isArray(parsed.recoveryRequests)) {
+        base.recoveryRequests = parsed.recoveryRequests.slice(0, 500);
+      }
+      if (Array.isArray(parsed.correctionRequests)) {
+        base.correctionRequests = parsed.correctionRequests.slice(0, 1000);
+      }
     } catch {
       // Fallback to fresh store if corrupted
     }
@@ -447,6 +632,163 @@ export function createApp(options: CreateAppOptions = {}) {
   };
 
   let store: CRStoreData = loadStore();
+
+  const ensureBranchInitialized = (branch: string) => {
+    const clean = String(branch || '').trim();
+    if (!clean) return;
+    if (!allBranches.includes(clean)) {
+      allBranches.push(clean);
+      allBranches.sort();
+    }
+    if (!store.assignments[clean]) {
+      store.assignments[clean] = { MAIN_CR: null, CO_CR: null, GIRL_CR: null };
+    }
+    if (!store.sectionGeofences[clean]) {
+      store.sectionGeofences[clean] = {
+        branch: clean,
+        enabled: true,
+        zones: buildSectionDefaultZones(clean),
+        updatedAt: null,
+        updatedByRole: null,
+        updatedById: null,
+        updatedByName: null,
+      };
+    }
+  };
+
+  const getEffectiveStudentRecord = (roll: string): StudentRecord | undefined => {
+    const key = String(roll || '').trim().toLowerCase();
+    if (!key || !isSafeKey(key)) return undefined;
+    if (store.deletedStudentRolls.includes(key)) return undefined;
+    const base = STUDENT_DATABASE[key] || store.customStudents[key];
+    if (!base) return undefined;
+    const override = store.studentOverrides[key];
+    if (!override) return base;
+    const mergedBranch = override.branch || base.branch;
+    return {
+      ...base,
+      ...override,
+      branch: mergedBranch,
+      section: override.section || extractSectionFromBranch(mergedBranch),
+    };
+  };
+
+  const getEffectiveStudentDatabase = (): Record<string, StudentRecord> => {
+    const deletedSet = new Set(store.deletedStudentRolls);
+    const merged: Record<string, StudentRecord> = {};
+    for (const [roll, rec] of Object.entries(STUDENT_DATABASE)) {
+      if (deletedSet.has(roll)) continue;
+      const ov = store.studentOverrides[roll];
+      if (!ov) {
+        merged[roll] = rec;
+      } else {
+        const mergedBranch = ov.branch || rec.branch;
+        merged[roll] = {
+          ...rec,
+          ...ov,
+          branch: mergedBranch,
+          section: ov.section || extractSectionFromBranch(mergedBranch),
+        };
+      }
+    }
+    for (const [roll, rec] of Object.entries(store.customStudents)) {
+      if (!isSafeKey(roll) || deletedSet.has(roll)) continue;
+      const ov = store.studentOverrides[roll];
+      if (!ov) {
+        merged[roll] = rec;
+      } else {
+        const mergedBranch = ov.branch || rec.branch;
+        merged[roll] = {
+          ...rec,
+          ...ov,
+          branch: mergedBranch,
+          section: ov.section || extractSectionFromBranch(mergedBranch),
+        };
+      }
+    }
+    return merged;
+  };
+
+  const getEffectiveBranchTimetable = (branch: string): EffectiveBranchTimetable => {
+    const base = SCHEDULES_BY_BRANCH_SECTION[branch];
+    const override = store.timetableOverrides[branch];
+    const deletedSet = new Set(override?.deletedSlotIds || []);
+    const upsertedMap = new Map<string, TimetableSlot>();
+    for (const s of override?.upsertedSlots || []) {
+      upsertedMap.set(s.id, s);
+    }
+
+    const baseSlots = (base?.slots || [])
+      .filter((s) => !deletedSet.has(s.id))
+      .map((s) => upsertedMap.get(s.id) || s);
+    const baseIds = new Set((base?.slots || []).map((s) => s.id));
+    const extraSlots = (override?.upsertedSlots || []).filter(
+      (s) => !baseIds.has(s.id) && !deletedSet.has(s.id)
+    );
+
+    const DAY_ORDER: Record<string, number> = {
+      Monday: 1,
+      Tuesday: 2,
+      Wednesday: 3,
+      Thursday: 4,
+      Friday: 5,
+      Saturday: 6,
+    };
+    const combinedSlots = [...baseSlots, ...extraSlots].sort((a, b) => {
+      const da = DAY_ORDER[a.day] ?? 99;
+      const db = DAY_ORDER[b.day] ?? 99;
+      if (da !== db) return da - db;
+      return a.start.localeCompare(b.start);
+    });
+
+    return {
+      branch,
+      section: base?.section || extractSectionFromBranch(branch),
+      room: override?.defaultRoom || base?.room || 'Classroom',
+      subjects: base?.subjects || [],
+      slots: combinedSlots,
+      customSlotIds: (override?.upsertedSlots || []).map((s) => s.id),
+      deletedSlotIds: override?.deletedSlotIds || [],
+    };
+  };
+
+  const revokeStudentSessions = (roll: string) => {
+    for (const [tok, sess] of sessions.entries()) {
+      if (sess.role === 'student' && sess.roll === roll) {
+        sessions.delete(tok);
+      }
+    }
+  };
+
+  const generateOneTimeRecoveryCode = (): string => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.randomBytes(8);
+    let out = '';
+    for (let i = 0; i < 8; i += 1) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+  };
+
+  const toRecoveryView = (item: StoredPasswordRecoveryRequest): PasswordRecoveryRequestView => {
+    const isExpired =
+      item.status === 'approved' &&
+      item.expiresAt !== null &&
+      Date.now() > new Date(item.expiresAt).getTime();
+    return {
+      id: item.id,
+      roll: item.roll,
+      fullName: item.fullName,
+      branch: item.branch,
+      note: item.note,
+      status: isExpired ? 'expired' : item.status,
+      requestedAt: item.requestedAt,
+      resolvedAt: item.resolvedAt,
+      expiresAt: item.expiresAt,
+      attemptsUsed: item.attemptsUsed,
+      maxAttempts: item.maxAttempts,
+    };
+  };
 
   const saveStore = () => {
     fs.mkdirSync(resolvedStoreDir, { recursive: true });
@@ -583,7 +925,7 @@ export function createApp(options: CreateAppOptions = {}) {
     if (!session || session.role !== 'student') {
       return res.status(401).json({ error: 'Student session required.' });
     }
-    const student = STUDENT_DATABASE[session.roll];
+    const student = getEffectiveStudentRecord(session.roll);
     if (!student || student.branch !== session.branch) {
       return res.status(403).json({ error: 'Invalid student record.' });
     }
@@ -603,7 +945,7 @@ export function createApp(options: CreateAppOptions = {}) {
   };
 
   const buildCRProfile = (assignment: StoredCRAssignment): CRSessionProfile => {
-    const student = STUDENT_DATABASE[assignment.roll];
+    const student = getEffectiveStudentRecord(assignment.roll);
     return {
       roll: assignment.roll,
       fullName: assignment.fullName,
@@ -736,13 +1078,71 @@ export function createApp(options: CreateAppOptions = {}) {
     return res.json({ branches: allBranches, rosters });
   });
 
+  app.post('/api/admin/branches', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || '').trim();
+    if (branch.length < 2 || branch.length > 80) {
+      return res.status(400).json({ error: 'Branch & section name must be 2-80 characters.' });
+    }
+    if (allBranches.includes(branch)) {
+      return res.status(409).json({ error: 'This branch & section already exists.' });
+    }
+    store.customBranches.push(branch);
+    ensureBranchInitialized(branch);
+    saveStore();
+    return res.status(201).json({ branch, branches: allBranches });
+  });
+
+  app.post('/api/admin/students', requireAdmin, (req, res) => {
+    const validation = validateStudentRecordInput(req.body || {});
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.error });
+    }
+    const { roll, fullName, branch, batch, gender } = validation;
+    if (!isSafeKey(roll)) {
+      return res.status(400).json({ error: 'Invalid roll number format.' });
+    }
+    if (getEffectiveStudentRecord(roll)) {
+      return res.status(409).json({ error: `Roll number ${roll} already exists.` });
+    }
+    const section = String(req.body?.section || '').trim() || extractSectionFromBranch(branch);
+    store.deletedStudentRolls = store.deletedStudentRolls.filter((r) => r !== roll);
+    store.customStudents[roll] = {
+      fullName,
+      branch,
+      section,
+      batch,
+      gender,
+    };
+    if (!allBranches.includes(branch)) {
+      store.customBranches.push(branch);
+      ensureBranchInitialized(branch);
+    }
+    saveStore();
+    return res.status(201).json({
+      student: {
+        roll,
+        fullName,
+        branch,
+        section,
+        batch,
+        gender,
+        hasPassword: false,
+        active: true,
+        attendedCredits: 0,
+        conductedCredits: 0,
+        percentage: 0,
+        lastSyncedAt: null,
+      },
+    });
+  });
+
   app.get('/api/admin/students/lookup', requireAdmin, (req, res) => {
     const roll = String(req.query.roll || '').trim().toLowerCase();
     const branch = String(req.query.branch || '').trim();
     if (!roll) {
       return res.status(400).json({ error: 'Roll number is required.' });
     }
-    const student: StudentRecord | undefined = STUDENT_DATABASE[roll];
+    const student: StudentRecord | undefined = getEffectiveStudentRecord(roll);
     if (!student) {
       return res.status(404).json({ error: 'Student roll number not found.' });
     }
@@ -758,7 +1158,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.get('/api/admin/attendance', requireAdmin, (req, res) => {
     const branchFilter = req.query.branch ? String(req.query.branch).trim() : '';
-    const allEntries = Object.entries(STUDENT_DATABASE)
+    const allEntries = Object.entries(getEffectiveStudentDatabase())
       .filter(([, s]) => !branchFilter || s.branch === branchFilter)
       .sort(([a], [b]) => a.localeCompare(b));
 
@@ -810,7 +1210,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.patch('/api/admin/students/status', requireAdmin, (req, res) => {
     const roll = String(req.body?.roll || '').trim().toLowerCase();
     const active = Boolean(req.body?.active);
-    const student = STUDENT_DATABASE[roll];
+    const student = getEffectiveStudentRecord(roll);
     if (!roll || !isSafeKey(roll) || !student) {
       return res.status(404).json({ error: 'Student roll number not found in database.' });
     }
@@ -828,11 +1228,7 @@ export function createApp(options: CreateAppOptions = {}) {
       lastLoginAt: existing?.lastLoginAt || nowIso,
     };
     if (!active) {
-      for (const [tok, sess] of sessions.entries()) {
-        if (sess.role === 'student' && sess.roll === roll) {
-          sessions.delete(tok);
-        }
-      }
+      revokeStudentSessions(roll);
     }
     saveStore();
     return res.json({ ok: true, roll, active });
@@ -840,7 +1236,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.post('/api/admin/students/reset-password', requireAdmin, (req, res) => {
     const roll = String(req.body?.roll || '').trim().toLowerCase();
-    const student = STUDENT_DATABASE[roll];
+    const student = getEffectiveStudentRecord(roll);
     if (!roll || !isSafeKey(roll) || !student) {
       return res.status(404).json({ error: 'Student roll number not found in database.' });
     }
@@ -849,13 +1245,252 @@ export function createApp(options: CreateAppOptions = {}) {
       existing.passwordHash = null;
       existing.lastLoginAt = new Date().toISOString();
     }
-    for (const [tok, sess] of sessions.entries()) {
-      if (sess.role === 'student' && sess.roll === roll) {
-        sessions.delete(tok);
-      }
-    }
+    revokeStudentSessions(roll);
     saveStore();
     return res.json({ ok: true, roll });
+  });
+
+  app.patch('/api/admin/students/:roll', requireAdmin, (req, res) => {
+    const roll = String(req.params.roll || '').trim().toLowerCase();
+    const existing = getEffectiveStudentRecord(roll);
+    if (!roll || !isSafeKey(roll) || !existing) {
+      return res.status(404).json({ error: 'Student roll number not found.' });
+    }
+    const merged = {
+      roll,
+      fullName: req.body?.fullName ?? existing.fullName,
+      branch: req.body?.branch ?? existing.branch,
+      batch: req.body?.batch ?? existing.batch,
+      gender: req.body?.gender ?? existing.gender,
+    };
+    const validation = validateStudentRecordInput(merged);
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.error });
+    }
+    const section =
+      String(req.body?.section || '').trim() || extractSectionFromBranch(validation.branch);
+    store.studentOverrides[roll] = {
+      fullName: validation.fullName,
+      branch: validation.branch,
+      section,
+      batch: validation.batch,
+      gender: validation.gender,
+    };
+    if (!allBranches.includes(validation.branch)) {
+      store.customBranches.push(validation.branch);
+      ensureBranchInitialized(validation.branch);
+    }
+    const acct = store.studentAccounts[roll];
+    if (acct) {
+      acct.fullName = validation.fullName;
+      acct.branch = validation.branch;
+      acct.section = section;
+    }
+    if (existing.branch !== validation.branch) {
+      revokeStudentSessions(roll);
+    }
+    saveStore();
+    const attendanceRec = store.studentAttendance[roll];
+    const attendedCredits = attendanceRec ? attendanceRec.attendedCredits : 0;
+    const conductedCredits = attendanceRec ? attendanceRec.conductedCredits : 0;
+    return res.json({
+      student: {
+        roll,
+        fullName: validation.fullName,
+        branch: validation.branch,
+        section,
+        batch: validation.batch,
+        gender: validation.gender,
+        hasPassword: Boolean(acct?.passwordHash),
+        active: acct ? acct.active !== false : true,
+        attendedCredits,
+        conductedCredits,
+        percentage:
+          conductedCredits > 0 ? Math.round((attendedCredits / conductedCredits) * 1000) / 10 : 0,
+        lastSyncedAt: attendanceRec ? attendanceRec.lastSyncedAt : null,
+      },
+    });
+  });
+
+  app.delete('/api/admin/students/:roll', requireAdmin, (req, res) => {
+    const roll = String(req.params.roll || '').trim().toLowerCase();
+    const existing = getEffectiveStudentRecord(roll);
+    if (!roll || !isSafeKey(roll) || !existing) {
+      return res.status(404).json({ error: 'Student roll number not found.' });
+    }
+    delete store.customStudents[roll];
+    delete store.studentOverrides[roll];
+    delete store.studentAccounts[roll];
+    delete store.studentAttendance[roll];
+    if (STUDENT_DATABASE[roll] && !store.deletedStudentRolls.includes(roll)) {
+      store.deletedStudentRolls.push(roll);
+    }
+    for (const branchName of Object.keys(store.assignments)) {
+      for (const pos of CR_POSITIONS) {
+        const slot = store.assignments[branchName]?.[pos];
+        if (slot && slot.roll === roll) {
+          revokeCRSessions(branchName, pos, roll);
+          store.assignments[branchName][pos] = null;
+        }
+      }
+    }
+    revokeStudentSessions(roll);
+    saveStore();
+    return res.json({ ok: true, roll, removedFromBranch: existing.branch });
+  });
+
+  app.get('/api/admin/recovery-requests', requireAdmin, (_req, res) => {
+    return res.json({
+      requests: store.recoveryRequests
+        .slice()
+        .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt))
+        .map(toRecoveryView),
+    });
+  });
+
+  app.post('/api/admin/recovery-requests/:id/approve', requireAdmin, (req, res) => {
+    const item = store.recoveryRequests.find((r) => r.id === req.params.id);
+    if (!item) {
+      return res.status(404).json({ error: 'Recovery request not found.' });
+    }
+    if (item.status === 'used' || item.status === 'rejected') {
+      return res.status(400).json({ error: 'This recovery request is already closed.' });
+    }
+    const code = generateOneTimeRecoveryCode();
+    const nowIso = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    item.status = 'approved';
+    item.resolvedAt = nowIso;
+    item.expiresAt = expiresAt;
+    item.codeHash = hashPassword(code);
+    item.attemptsUsed = 0;
+    item.maxAttempts = 5;
+    saveStore();
+    return res.json({
+      request: toRecoveryView(item),
+      recoveryCode: code,
+      expiresAt,
+    });
+  });
+
+  app.post('/api/admin/recovery-requests/:id/reject', requireAdmin, (req, res) => {
+    const item = store.recoveryRequests.find((r) => r.id === req.params.id);
+    if (!item) {
+      return res.status(404).json({ error: 'Recovery request not found.' });
+    }
+    item.status = 'rejected';
+    item.resolvedAt = new Date().toISOString();
+    item.codeHash = null;
+    item.expiresAt = null;
+    saveStore();
+    return res.json({ request: toRecoveryView(item) });
+  });
+
+  app.get('/api/admin/timetables', requireAdmin, (req, res) => {
+    const requested = req.query.branch ? String(req.query.branch).trim() : '';
+    if (requested) {
+      return res.json({
+        branches: allBranches,
+        timetable: getEffectiveBranchTimetable(requested),
+      });
+    }
+    const timetables: Record<string, EffectiveBranchTimetable> = {};
+    for (const branch of allBranches) {
+      timetables[branch] = getEffectiveBranchTimetable(branch);
+    }
+    return res.json({ branches: allBranches, timetables });
+  });
+
+  app.put('/api/admin/timetables/:branch/slot', requireAdmin, (req, res) => {
+    const branch = String(req.params.branch || '').trim();
+    if (!allBranches.includes(branch)) {
+      return res.status(404).json({ error: 'Branch or section not found.' });
+    }
+    const validation = validateTimetableSlotInput(req.body || {});
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.error });
+    }
+    const current = store.timetableOverrides[branch] || {
+      upsertedSlots: [],
+      deletedSlotIds: [],
+    };
+    const nextUpserted = current.upsertedSlots.filter((s) => s.id !== validation.slot.id);
+    nextUpserted.push(validation.slot);
+    store.timetableOverrides[branch] = {
+      ...current,
+      upsertedSlots: nextUpserted,
+      deletedSlotIds: current.deletedSlotIds.filter((id) => id !== validation.slot.id),
+    };
+    saveStore();
+    return res.json({
+      timetable: getEffectiveBranchTimetable(branch),
+      slot: validation.slot,
+    });
+  });
+
+  app.delete('/api/admin/timetables/:branch/slot/:slotId', requireAdmin, (req, res) => {
+    const branch = String(req.params.branch || '').trim();
+    const slotId = String(req.params.slotId || '').trim();
+    if (!allBranches.includes(branch) || !slotId) {
+      return res.status(400).json({ error: 'Valid branch and slot ID are required.' });
+    }
+    const current = store.timetableOverrides[branch] || {
+      upsertedSlots: [],
+      deletedSlotIds: [],
+    };
+    const baseHasSlot = Boolean(
+      SCHEDULES_BY_BRANCH_SECTION[branch]?.slots?.some((s) => s.id === slotId)
+    );
+    store.timetableOverrides[branch] = {
+      ...current,
+      upsertedSlots: current.upsertedSlots.filter((s) => s.id !== slotId),
+      deletedSlotIds: baseHasSlot
+        ? [...new Set([...current.deletedSlotIds, slotId])]
+        : current.deletedSlotIds.filter((id) => id !== slotId),
+    };
+    saveStore();
+    return res.json({ timetable: getEffectiveBranchTimetable(branch) });
+  });
+
+  app.get('/api/admin/correction-requests', requireAdmin, (req, res) => {
+    const branchFilter = req.query.branch ? String(req.query.branch).trim() : '';
+    const requests = store.correctionRequests
+      .filter((r) => !branchFilter || r.branch === branchFilter)
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return res.json({ requests });
+  });
+
+  app.patch('/api/admin/correction-requests/:id', requireAdmin, (req, res) => {
+    const item = store.correctionRequests.find((r) => r.id === req.params.id);
+    if (!item) {
+      return res.status(404).json({ error: 'Correction request not found.' });
+    }
+    if (item.status !== 'pending') {
+      return res.status(400).json({ error: 'Correction request has already been resolved.' });
+    }
+    const decision = String(req.body?.decision || '').trim().toLowerCase();
+    const adminNote = String(req.body?.adminNote || '').trim().slice(0, 300);
+    if (decision !== 'approve' && decision !== 'reject') {
+      return res.status(400).json({ error: 'Decision must be either approve or reject.' });
+    }
+    const nowIso = new Date().toISOString();
+    item.adminNote = adminNote;
+    item.resolvedAt = nowIso;
+    if (decision === 'approve') {
+      item.status = 'approved';
+      store.studentAttendance[item.roll] = {
+        roll: item.roll,
+        branch: item.branch,
+        attendedCredits: item.requestedAttendedCredits,
+        conductedCredits: item.requestedConductedCredits,
+        lastSyncedAt: nowIso,
+      };
+    } else {
+      item.status = 'rejected';
+    }
+    saveStore();
+    return res.json({ request: item });
   });
 
   app.put('/api/admin/cr/assign', requireAdmin, (req, res) => {
@@ -872,7 +1507,7 @@ export function createApp(options: CreateAppOptions = {}) {
       position,
       roll,
       allRosters: getPublicRostersMap(),
-      studentDatabase: STUDENT_DATABASE,
+      studentDatabase: getEffectiveStudentDatabase(),
     });
 
     if (!validation.ok) {
@@ -1119,7 +1754,7 @@ export function createApp(options: CreateAppOptions = {}) {
     const coordCheck = validateGeofenceZoneInput({
       lat: req.body?.lat,
       lng: req.body?.lng,
-      radius: req.body?.radius ?? existing?.radius ?? 40,
+      radius: req.body?.radius ?? existing?.radius ?? DEFAULT_GEOFENCE_RADIUS,
     });
     if (!coordCheck.ok) {
       return res.status(400).json({ error: coordCheck.error });
@@ -1212,6 +1847,129 @@ export function createApp(options: CreateAppOptions = {}) {
     return res.json({ ok: true, unreadCrNotifications: 0 });
   });
 
+  // ==================== ADMIN POLL & NOTICE MANAGEMENT ====================
+
+  app.get('/api/admin/polls', requireAdmin, (req, res) => {
+    const branchFilter = req.query.branch ? String(req.query.branch).trim() : '';
+    const polls = store.polls
+      .filter((p) => !branchFilter || p.branch === branchFilter || p.branch === 'ALL SECTIONS')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((p) => toPollView(p));
+    return res.json({ polls, branches: allBranches });
+  });
+
+  app.post('/api/admin/polls', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || 'ALL SECTIONS').trim();
+    if (branch !== 'ALL SECTIONS' && !allBranches.includes(branch)) {
+      return res.status(400).json({ error: 'Unknown branch or section.' });
+    }
+    const question = String(req.body?.question || '').trim();
+    const rawOptions: unknown[] = Array.isArray(req.body?.options) ? req.body.options : [];
+    const cleanOptions = rawOptions
+      .map((opt) => String(opt || '').trim())
+      .filter((opt) => opt.length > 0);
+
+    if (!question || question.length > 300) {
+      return res.status(400).json({ error: 'Poll question is required (max 300 characters).' });
+    }
+    if (cleanOptions.length < 2 || cleanOptions.length > 6) {
+      return res.status(400).json({ error: 'Provide between 2 and 6 non-empty poll options.' });
+    }
+
+    const poll: StoredPoll = {
+      id: `POLL-${crypto.randomUUID()}`,
+      branch,
+      question,
+      options: cleanOptions.map((text, i) => ({ id: `opt-${i + 1}`, text })),
+      votesByRoll: {},
+      createdByRoll: 'admin',
+      createdByName: 'Admin',
+      createdByPosition: 'ADMIN',
+      createdAt: new Date().toISOString(),
+      closed: false,
+      resultsVisibility: normalizePollResultsVisibility(req.body?.resultsVisibility),
+    };
+
+    store.polls.unshift(poll);
+    saveStore();
+    return res.status(201).json({ poll: toPollView(poll) });
+  });
+
+  app.patch('/api/admin/polls/:id', requireAdmin, (req, res) => {
+    const poll = store.polls.find((p) => p.id === req.params.id);
+    if (!poll) {
+      return res.status(404).json({ error: 'Poll not found.' });
+    }
+    if (typeof req.body?.closed === 'boolean') {
+      poll.closed = req.body.closed;
+    }
+    saveStore();
+    return res.json({ poll: toPollView(poll) });
+  });
+
+  app.delete('/api/admin/polls/:id', requireAdmin, (req, res) => {
+    const idx = store.polls.findIndex((p) => p.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Poll not found.' });
+    }
+    store.polls.splice(idx, 1);
+    saveStore();
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/admin/announcements', requireAdmin, (req, res) => {
+    const branchFilter = req.query.branch ? String(req.query.branch).trim() : '';
+    const announcements = store.announcements
+      .filter((a) => !branchFilter || a.branch === branchFilter || a.branch === 'ALL SECTIONS')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return res.json({ announcements });
+  });
+
+  app.post('/api/admin/announcements', requireAdmin, (req, res) => {
+    const branch = String(req.body?.branch || 'ALL SECTIONS').trim();
+    if (branch !== 'ALL SECTIONS' && !allBranches.includes(branch)) {
+      return res.status(400).json({ error: 'Unknown branch or section.' });
+    }
+    const title = String(req.body?.title || '').trim();
+    const message = String(req.body?.message || '').trim();
+    if (!title || !message) {
+      return res.status(400).json({ error: 'Notice title and message are required.' });
+    }
+    if (title.length > 140 || message.length > 2000) {
+      return res.status(400).json({ error: 'Notice exceeds maximum length.' });
+    }
+
+    const attCheck = sanitizeNoticeAttachments(req.body?.attachments);
+    if (!attCheck.ok) {
+      return res.status(400).json({ error: attCheck.error });
+    }
+
+    const item: SectionAnnouncement = {
+      id: `ANN-${crypto.randomUUID()}`,
+      branch,
+      title,
+      message,
+      createdByRoll: 'admin',
+      createdByName: 'Admin',
+      createdByPosition: 'ADMIN',
+      createdAt: new Date().toISOString(),
+      ...(attCheck.attachments.length > 0 ? { attachments: attCheck.attachments } : {}),
+    };
+    store.announcements.unshift(item);
+    saveStore();
+    return res.status(201).json({ announcement: item });
+  });
+
+  app.delete('/api/admin/announcements/:id', requireAdmin, (req, res) => {
+    const idx = store.announcements.findIndex((a) => a.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Notice not found.' });
+    }
+    store.announcements.splice(idx, 1);
+    saveStore();
+    return res.json({ ok: true });
+  });
+
   // ==================== CR LOGIN, PASSWORD CHANGE & SECTION PORTAL ====================
 
   app.post('/api/cr/login', (req, res) => {
@@ -1221,7 +1979,7 @@ export function createApp(options: CreateAppOptions = {}) {
       return res.status(400).json({ error: 'Roll number and CR password are required.' });
     }
 
-    const student = STUDENT_DATABASE[roll];
+    const student = getEffectiveStudentRecord(roll);
     if (!student) {
       return res.status(401).json({ error: 'Invalid CR credentials.' });
     }
@@ -1244,10 +2002,38 @@ export function createApp(options: CreateAppOptions = {}) {
       position: assignment.position,
     });
 
+    const buildStudentBundle = (assignment: StoredCRAssignment) => {
+      if (assignment.mustChangePassword) {
+        return { studentToken: null, student: null };
+      }
+      const studentRec = getEffectiveStudentRecord(assignment.roll);
+      if (!studentRec || store.studentAccounts[assignment.roll]?.active === false) {
+        return { studentToken: null, student: null };
+      }
+      const sTok = issueToken({
+        role: 'student',
+        roll: assignment.roll,
+        branch: assignment.branch,
+      });
+      return {
+        studentToken: sTok,
+        student: {
+          username: assignment.roll,
+          fullName: studentRec.fullName,
+          branch: studentRec.branch,
+          section: studentRec.section || extractSectionFromBranch(studentRec.branch),
+          batch: studentRec.batch,
+          gender: studentRec.gender,
+        },
+      };
+    };
+
+    const bundle = buildStudentBundle(assignment);
     return res.json({
       token,
       crProfile: buildCRProfile(assignment),
       mustChangePassword: assignment.mustChangePassword,
+      ...bundle,
     });
   });
 
@@ -1276,9 +2062,28 @@ export function createApp(options: CreateAppOptions = {}) {
     assignment.updatedAt = new Date().toISOString();
     saveStore();
 
+    const studentRec = getEffectiveStudentRecord(assignment.roll);
+    const studentToken =
+      studentRec && store.studentAccounts[assignment.roll]?.active !== false
+        ? issueToken({ role: 'student', roll: assignment.roll, branch: assignment.branch })
+        : null;
+    const studentProfile =
+      studentRec && studentToken
+        ? {
+            username: assignment.roll,
+            fullName: studentRec.fullName,
+            branch: studentRec.branch,
+            section: studentRec.section || extractSectionFromBranch(studentRec.branch),
+            batch: studentRec.batch,
+            gender: studentRec.gender,
+          }
+        : null;
+
     return res.json({
       ok: true,
       crProfile: buildCRProfile(assignment),
+      studentToken,
+      student: studentProfile,
     });
   });
 
@@ -1293,6 +2098,79 @@ export function createApp(options: CreateAppOptions = {}) {
   });
 
   app.get(
+    '/api/cr/timetable',
+    requireCRSession,
+    requireCRPasswordChanged,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      return res.json({ timetable: getEffectiveBranchTimetable(cr.branch) });
+    }
+  );
+
+  app.get(
+    '/api/cr/correction-requests',
+    requireCRSession,
+    requireCRPasswordChanged,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const requests = store.correctionRequests
+        .filter((r) => canCRAccessSection(cr.branch, r.branch))
+        .slice()
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return res.json({ branch: cr.branch, requests });
+    }
+  );
+
+  app.post(
+    '/api/cr/correction-requests',
+    requireCRSession,
+    requireCRPasswordChanged,
+    (req: AuthenticatedRequest, res) => {
+      const cr = req.activeCR!;
+      const validation = validateCorrectionRequestInput(req.body || {});
+      if (!validation.ok) {
+        return res.status(400).json({ error: validation.error });
+      }
+      const student = getEffectiveStudentRecord(validation.roll);
+      if (!student) {
+        return res.status(404).json({ error: 'Student roll number not found.' });
+      }
+      if (!canCRAccessSection(cr.branch, student.branch)) {
+        return res.status(403).json({
+          error: 'CR can submit correction requests only for students in their assigned section.',
+        });
+      }
+      const currentAtt = store.studentAttendance[validation.roll];
+      const item: AttendanceCorrectionRequest = {
+        id: `COR-${crypto.randomUUID()}`,
+        roll: validation.roll,
+        studentName: student.fullName,
+        branch: student.branch,
+        subject: validation.subject,
+        dateKey: validation.dateKey,
+        requestedAttendedCredits: validation.requestedAttendedCredits,
+        requestedConductedCredits: validation.requestedConductedCredits,
+        currentAttendedCredits: currentAtt ? currentAtt.attendedCredits : 0,
+        currentConductedCredits: currentAtt ? currentAtt.conductedCredits : 0,
+        reason: validation.reason,
+        requestedByRoll: cr.roll,
+        requestedByName: cr.fullName,
+        requestedByPosition: cr.position,
+        status: 'pending',
+        adminNote: '',
+        createdAt: new Date().toISOString(),
+        resolvedAt: null,
+      };
+      store.correctionRequests.unshift(item);
+      if (store.correctionRequests.length > 1000) {
+        store.correctionRequests.length = 1000;
+      }
+      saveStore();
+      return res.status(201).json({ request: item });
+    }
+  );
+
+  app.get(
     '/api/cr/attendance',
     requireCRSession,
     requireCRPasswordChanged,
@@ -1303,7 +2181,7 @@ export function createApp(options: CreateAppOptions = {}) {
         return res.status(403).json({ error: 'Section-level authorization denied.' });
       }
 
-      const sectionStudents = Object.entries(STUDENT_DATABASE)
+      const sectionStudents = Object.entries(getEffectiveStudentDatabase())
         .filter(([, s]) => s.branch === cr.branch)
         .sort(([a], [b]) => a.localeCompare(b));
 
@@ -1356,7 +2234,7 @@ export function createApp(options: CreateAppOptions = {}) {
         return res.status(403).json({ error: 'Section-level authorization denied.' });
       }
       const list = store.announcements
-        .filter((a) => a.branch === cr.branch)
+        .filter((a) => a.branch === cr.branch || a.branch === 'ALL SECTIONS')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       return res.json({ branch: cr.branch, announcements: list });
     }
@@ -1381,6 +2259,11 @@ export function createApp(options: CreateAppOptions = {}) {
         return res.status(400).json({ error: 'Announcement exceeds maximum length.' });
       }
 
+      const attCheck = sanitizeNoticeAttachments(req.body?.attachments);
+      if (!attCheck.ok) {
+        return res.status(400).json({ error: attCheck.error });
+      }
+
       const item: SectionAnnouncement = {
         id: `ANN-${crypto.randomUUID()}`,
         branch: cr.branch,
@@ -1390,6 +2273,7 @@ export function createApp(options: CreateAppOptions = {}) {
         createdByName: cr.fullName,
         createdByPosition: cr.position,
         createdAt: new Date().toISOString(),
+        ...(attCheck.attachments.length > 0 ? { attachments: attCheck.attachments } : {}),
       };
       store.announcements.unshift(item);
       saveStore();
@@ -1469,11 +2353,12 @@ export function createApp(options: CreateAppOptions = {}) {
         createdByPosition: cr.position,
         createdAt: new Date().toISOString(),
         closed: false,
+        resultsVisibility: normalizePollResultsVisibility(req.body?.resultsVisibility),
       };
 
       store.polls.unshift(poll);
       saveStore();
-      return res.status(201).json({ poll: toPollView(poll, cr.roll) });
+      return res.status(201).json({ poll: toPollView(poll, cr.roll, true) });
     }
   );
 
@@ -1613,7 +2498,7 @@ export function createApp(options: CreateAppOptions = {}) {
       const coordCheck = validateGeofenceZoneInput({
         lat: req.body?.lat,
         lng: req.body?.lng,
-        radius: req.body?.radius ?? existing?.radius ?? 40,
+        radius: req.body?.radius ?? existing?.radius ?? DEFAULT_GEOFENCE_RADIUS,
       });
       if (!coordCheck.ok) {
         return res.status(400).json({ error: coordCheck.error });
@@ -1672,7 +2557,7 @@ export function createApp(options: CreateAppOptions = {}) {
       const coordCheck = validateGeofenceZoneInput({
         lat: req.body?.lat,
         lng: req.body?.lng,
-        radius: req.body?.radius ?? 40,
+        radius: req.body?.radius ?? DEFAULT_GEOFENCE_RADIUS,
       });
       if (!coordCheck.ok || coordCheck.lat === null || coordCheck.lng === null) {
         return res.status(400).json({ error: 'Valid latitude and longitude are required.' });
@@ -1772,7 +2657,7 @@ export function createApp(options: CreateAppOptions = {}) {
     if (!roll || !isSafeKey(roll)) {
       return res.status(400).json({ error: 'Valid university roll number is required.' });
     }
-    const student = STUDENT_DATABASE[roll];
+    const student = getEffectiveStudentRecord(roll);
     if (!student) {
       return res.status(404).json({
         error: 'Roll number not found in registered MMMUT student database.',
@@ -1808,7 +2693,7 @@ export function createApp(options: CreateAppOptions = {}) {
     if (!roll || !isSafeKey(roll) || !/^[a-z0-9_-]{4,32}$/.test(roll)) {
       return res.status(400).json({ error: 'Valid university roll number is required.' });
     }
-    const student = STUDENT_DATABASE[roll];
+    const student = getEffectiveStudentRecord(roll);
     if (!student) {
       return res.status(404).json({
         error: 'Roll number is not registered in the verified student database.',
@@ -1913,7 +2798,7 @@ export function createApp(options: CreateAppOptions = {}) {
     if (!roll || !isSafeKey(roll) || !/^[a-z0-9_-]{4,32}$/.test(roll)) {
       return res.status(400).json({ error: 'Valid university roll number is required.' });
     }
-    const student = STUDENT_DATABASE[roll];
+    const student = getEffectiveStudentRecord(roll);
     if (!student) {
       return res.status(404).json({
         error: 'Roll number is not registered in the verified student database.',
@@ -2041,6 +2926,124 @@ export function createApp(options: CreateAppOptions = {}) {
     return res.json({ ok: true });
   });
 
+  app.post('/api/auth/student/recovery-request', (req, res) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const note = String(req.body?.note || '').trim().slice(0, 300);
+    if (!roll || !isSafeKey(roll) || !/^[a-z0-9_-]{4,32}$/.test(roll)) {
+      return res.status(400).json({ error: 'Valid university roll number is required.' });
+    }
+    const student = getEffectiveStudentRecord(roll);
+    // Avoid disclosing whether an account exists or has a password set
+    if (student && store.studentAccounts[roll]?.active !== false) {
+      const existingPending = store.recoveryRequests.find(
+        (r) => r.roll === roll && r.status === 'pending'
+      );
+      if (existingPending) {
+        existingPending.note = note || existingPending.note;
+        existingPending.requestedAt = new Date().toISOString();
+      } else {
+        store.recoveryRequests.unshift({
+          id: `REC-${crypto.randomUUID()}`,
+          roll,
+          fullName: student.fullName,
+          branch: student.branch,
+          note,
+          status: 'pending',
+          requestedAt: new Date().toISOString(),
+          resolvedAt: null,
+          expiresAt: null,
+          codeHash: null,
+          attemptsUsed: 0,
+          maxAttempts: 5,
+        });
+        if (store.recoveryRequests.length > 500) {
+          store.recoveryRequests.length = 500;
+        }
+      }
+      saveStore();
+    }
+    return res.status(202).json({
+      ok: true,
+      message:
+        'If your roll number is registered and active, your recovery request has been queued for Admin verification. Contact your Admin for your one-time recovery code.',
+    });
+  });
+
+  app.post('/api/auth/student/recover-password', (req, res) => {
+    const roll = String(req.body?.roll || '').trim().toLowerCase();
+    const code = String(req.body?.recoveryCode || '').trim().toUpperCase();
+    const newPassword = String(req.body?.newPassword || '');
+    const confirmPassword = String(req.body?.confirmPassword || '');
+
+    if (!roll || !isSafeKey(roll) || !code) {
+      return res.status(400).json({ error: 'Roll number and recovery code are required.' });
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'New password and confirmation do not match.' });
+    }
+
+    const request = store.recoveryRequests.find(
+      (r) => r.roll === roll && r.status === 'approved' && r.codeHash
+    );
+    if (!request || !request.codeHash || !request.expiresAt) {
+      return res.status(400).json({ error: 'Invalid or expired recovery code.' });
+    }
+    if (Date.now() > new Date(request.expiresAt).getTime()) {
+      request.status = 'expired';
+      request.codeHash = null;
+      saveStore();
+      return res.status(400).json({ error: 'This recovery code has expired. Request a new code from Admin.' });
+    }
+    if (request.attemptsUsed >= request.maxAttempts) {
+      request.status = 'expired';
+      request.codeHash = null;
+      saveStore();
+      return res.status(429).json({ error: 'Too many invalid attempts. Request a new code from Admin.' });
+    }
+    if (!verifyPassword(code, request.codeHash)) {
+      request.attemptsUsed += 1;
+      if (request.attemptsUsed >= request.maxAttempts) {
+        request.status = 'expired';
+        request.codeHash = null;
+      }
+      saveStore();
+      return res.status(401).json({ error: 'Incorrect recovery code.' });
+    }
+
+    const student = getEffectiveStudentRecord(roll);
+    if (!student) {
+      return res.status(404).json({ error: 'Student record not found.' });
+    }
+    const existingAcct = store.studentAccounts[roll];
+    if (existingAcct?.active === false) {
+      return res.status(403).json({ error: 'This student account is suspended by Admin.' });
+    }
+    const nowIso = new Date().toISOString();
+    store.studentAccounts[roll] = {
+      roll,
+      branch: student.branch,
+      section: student.section || extractSectionFromBranch(student.branch),
+      fullName: student.fullName,
+      passwordHash: hashPassword(newPassword),
+      active: true,
+      firebaseUid: existingAcct?.firebaseUid ?? null,
+      createdAt: existingAcct?.createdAt || nowIso,
+      lastLoginAt: nowIso,
+    };
+    request.status = 'used';
+    request.codeHash = null;
+    request.resolvedAt = nowIso;
+    revokeStudentSessions(roll);
+    saveStore();
+    return res.json({
+      ok: true,
+      message: 'Password updated successfully. You can now sign in with your new password.',
+    });
+  });
+
   app.post('/api/auth/student/firebase-link', requireStudentSession, (req: AuthenticatedRequest, res) => {
     const session = req.session as StudentSession;
     const firebaseUid = String(req.body?.firebaseUid || '').trim();
@@ -2062,7 +3065,7 @@ export function createApp(options: CreateAppOptions = {}) {
       });
     }
 
-    const student = STUDENT_DATABASE[session.roll];
+    const student = getEffectiveStudentRecord(session.roll);
     const nowIso = new Date().toISOString();
     store.studentAccounts[session.roll] = {
       roll: session.roll,
@@ -2077,6 +3080,11 @@ export function createApp(options: CreateAppOptions = {}) {
     };
     saveStore();
     return res.json({ ok: true, roll: session.roll, firebaseUid });
+  });
+
+  app.get('/api/student/timetable', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    return res.json({ timetable: getEffectiveBranchTimetable(session.branch) });
   });
 
   // ==================== STUDENT SECTION FEED, VOTING, VERIFICATION & SYNC ====================
@@ -2185,12 +3193,12 @@ export function createApp(options: CreateAppOptions = {}) {
     }
     const roster = toPublicSlots(store.assignments[session.branch]);
     const announcements = store.announcements
-      .filter((a) => a.branch === session.branch)
+      .filter((a) => a.branch === session.branch || a.branch === 'ALL SECTIONS')
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const polls = store.polls
-      .filter((p) => p.branch === session.branch)
+      .filter((p) => p.branch === session.branch || p.branch === 'ALL SECTIONS')
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map((p) => toPollView(p, session.roll));
+      .map((p) => toPollView(p, session.roll, false));
 
     return res.json({
       branch: session.branch,
@@ -2206,11 +3214,17 @@ export function createApp(options: CreateAppOptions = {}) {
     if (!poll) {
       return res.status(404).json({ error: 'Poll not found.' });
     }
-    if (!canCRAccessSection(session.branch, poll.branch)) {
+    if (poll.branch !== 'ALL SECTIONS' && !canCRAccessSection(session.branch, poll.branch)) {
       return res.status(403).json({ error: 'Cannot vote in another section poll.' });
     }
     if (poll.closed) {
       return res.status(400).json({ error: 'This poll is closed.' });
+    }
+    if (Object.prototype.hasOwnProperty.call(poll.votesByRoll, session.roll)) {
+      return res.status(409).json({
+        error: 'You have already voted in this poll. Only one vote per student is allowed.',
+        code: 'ALREADY_VOTED',
+      });
     }
     const optionId = String(req.body?.optionId || '');
     if (!poll.options.some((opt) => opt.id === optionId)) {
@@ -2218,7 +3232,7 @@ export function createApp(options: CreateAppOptions = {}) {
     }
     poll.votesByRoll[session.roll] = optionId;
     saveStore();
-    return res.json({ poll: toPollView(poll, session.roll) });
+    return res.json({ poll: toPollView(poll, session.roll, false) });
   });
 
   return app;

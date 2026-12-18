@@ -850,3 +850,743 @@ test('Firebase Cloud Functions CustomToken proxy and Netlify serverless API hand
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Separated CR/Admin Poll & Notice RBAC, ALL SECTIONS feed, 60m geofence default, and CR studentToken bundle', async () => {
+  const srv = await startTestServer();
+  try {
+    const setupRes = await api(srv.baseUrl, '/api/admin/setup', {
+      method: 'POST',
+      body: JSON.stringify({ password: 'AdminSecret99', confirmPassword: 'AdminSecret99' }),
+    });
+    assert.equal(setupRes.status, 201);
+    const adminToken = setupRes.body.token as string;
+
+    // Assign Main CR for B.Tech ME • Sec-B
+    const assignRes = await api(srv.baseUrl, '/api/admin/cr/assign', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ branch: 'B.Tech ME • Sec-B', position: 'MAIN_CR', roll: '2026051101' }),
+    });
+    assert.equal(assignRes.status, 200);
+
+    // CR login before password change does not return studentToken
+    const crFirstLogin = await api(srv.baseUrl, '/api/cr/login', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', password: 'CHE1845' }),
+    });
+    assert.equal(crFirstLogin.status, 200);
+    assert.equal(crFirstLogin.body.mustChangePassword, true);
+    assert.equal(crFirstLogin.body.studentToken, null);
+    const crToken = crFirstLogin.body.token as string;
+
+    // CR changes password -> receives studentToken + student profile bundle
+    const crChg = await api(srv.baseUrl, '/api/cr/change-password', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${crToken}` },
+      body: JSON.stringify({
+        currentPassword: 'CHE1845',
+        newPassword: 'PersonalCRPass99',
+        confirmPassword: 'PersonalCRPass99',
+      }),
+    });
+    assert.equal(crChg.status, 200);
+    assert.ok(crChg.body.studentToken);
+    assert.equal(crChg.body.student.username, '2026051101');
+
+    // Subsequent CR login also returns studentToken
+    const crSecondLogin = await api(srv.baseUrl, '/api/cr/login', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', password: 'PersonalCRPass99' }),
+    });
+    assert.equal(crSecondLogin.status, 200);
+    assert.equal(crSecondLogin.body.mustChangePassword, false);
+    assert.ok(crSecondLogin.body.studentToken);
+    assert.equal(crSecondLogin.body.student.branch, 'B.Tech ME • Sec-B');
+
+    // Verify default 60m geofence radius across default section zones & new custom zones without explicit radius
+    const stuSess = await registerStudentAccount(srv.baseUrl, '2026051104', 'StudentPass123');
+    const stuGeo = await api(srv.baseUrl, '/api/student/geofence', {
+      headers: { Authorization: `Bearer ${stuSess.token}` },
+    });
+    assert.equal(stuGeo.status, 200);
+    const defaultZones = Object.values(stuGeo.body.zones) as Array<{ radius: number }>;
+    assert.ok(defaultZones.length > 0);
+    for (const z of defaultZones) {
+      assert.equal(z.radius, 60);
+    }
+
+    const crDefaultRadiusZone = await api(srv.baseUrl, '/api/cr/geofences/zone', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${crToken}` },
+      body: JSON.stringify({
+        branch: 'B.Tech ME • Sec-B',
+        name: 'CAD Lab',
+        lat: 26.7315,
+        lng: 83.4335,
+      }),
+    });
+    assert.equal(crDefaultRadiusZone.status, 200);
+    assert.equal(crDefaultRadiusZone.body.zone.radius, 60);
+
+    // Admin creates ALL SECTIONS poll & notice
+    const adminPollRes = await api(srv.baseUrl, '/api/admin/polls', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        question: 'Campus Hackathon Slot?',
+        options: ['Saturday Morning', 'Sunday Morning'],
+      }),
+    });
+    assert.equal(adminPollRes.status, 201);
+    assert.equal(adminPollRes.body.poll.branch, 'ALL SECTIONS');
+    assert.equal(adminPollRes.body.poll.createdByPosition, 'ADMIN');
+    const adminPollId = adminPollRes.body.poll.id as string;
+
+    const adminNoticeRes = await api(srv.baseUrl, '/api/admin/announcements', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        title: 'University Circular',
+        message: 'Attendance sync mandatory before Friday.',
+      }),
+    });
+    assert.equal(adminNoticeRes.status, 201);
+    const adminNoticeId = adminNoticeRes.body.announcement.id as string;
+
+    // Student and CR are blocked (403) from Admin poll/notice endpoints
+    const stuAdminPolls = await api(srv.baseUrl, '/api/admin/polls', {
+      headers: { Authorization: `Bearer ${stuSess.token}` },
+    });
+    assert.equal(stuAdminPolls.status, 403);
+
+    const crAdminPolls = await api(srv.baseUrl, '/api/admin/polls', {
+      headers: { Authorization: `Bearer ${crToken}` },
+    });
+    assert.equal(crAdminPolls.status, 403);
+
+    const stuCrNotices = await api(srv.baseUrl, '/api/cr/announcements', {
+      headers: { Authorization: `Bearer ${stuSess.token}` },
+    });
+    assert.equal(stuCrNotices.status, 403);
+
+    // CR sees ALL SECTIONS notices but cannot delete Admin's ALL SECTIONS notice
+    const crNotices = await api(srv.baseUrl, '/api/cr/announcements', {
+      headers: { Authorization: `Bearer ${crToken}` },
+    });
+    assert.equal(crNotices.status, 200);
+    assert.ok(crNotices.body.announcements.some((a: { id: string }) => a.id === adminNoticeId));
+
+    const crDeleteAdminNotice = await api(srv.baseUrl, `/api/cr/announcements/${adminNoticeId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${crToken}` },
+    });
+    assert.equal(crDeleteAdminNotice.status, 403);
+
+    // Student from any section sees ALL SECTIONS poll/notice and can vote in ALL SECTIONS poll
+    const cseStudent = await registerStudentAccount(srv.baseUrl, '2026021001', 'CsePass123');
+    const cseFeed = await api(srv.baseUrl, '/api/section/feed', {
+      headers: { Authorization: `Bearer ${cseStudent.token}` },
+    });
+    assert.equal(cseFeed.status, 200);
+    assert.ok(cseFeed.body.announcements.some((a: { id: string }) => a.id === adminNoticeId));
+    assert.ok(cseFeed.body.polls.some((p: { id: string }) => p.id === adminPollId));
+
+    const cseVote = await api(srv.baseUrl, `/api/section/polls/${adminPollId}/vote`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${cseStudent.token}` },
+      body: JSON.stringify({ optionId: 'opt-1' }),
+    });
+    assert.equal(cseVote.status, 200);
+    assert.equal(cseVote.body.poll.totalVotes, 1);
+
+    // Admin closes, inspects, and deletes polls/notices
+    const closePoll = await api(srv.baseUrl, `/api/admin/polls/${adminPollId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ closed: true }),
+    });
+    assert.equal(closePoll.status, 200);
+    assert.equal(closePoll.body.poll.closed, true);
+
+    const delPoll = await api(srv.baseUrl, `/api/admin/polls/${adminPollId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(delPoll.status, 200);
+
+    const delNotice = await api(srv.baseUrl, `/api/admin/announcements/${adminNoticeId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(delNotice.status, 200);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Password change, secure recovery flow, Admin student/branch CRUD, timetable editor, and CR attendance corrections', async () => {
+  const srv = await startTestServer();
+  try {
+    // 1. Setup Admin
+    const setupRes = await api(srv.baseUrl, '/api/admin/setup', {
+      method: 'POST',
+      body: JSON.stringify({ password: 'AdminRootPassword1', confirmPassword: 'AdminRootPassword1' }),
+    });
+    assert.equal(setupRes.status, 201);
+    const adminToken = setupRes.body.token as string;
+
+    // 2. Register student & change password (reject wrong current / mismatch, accept valid)
+    const stuReg = await registerStudentAccount(srv.baseUrl, '2026051101', 'InitialPass123');
+    const oldToken = stuReg.token;
+
+    const wrongCurr = await api(srv.baseUrl, '/api/auth/student/change-password', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${oldToken}` },
+      body: JSON.stringify({
+        currentPassword: 'WrongPassword',
+        newPassword: 'UpdatedPass456',
+        confirmPassword: 'UpdatedPass456',
+      }),
+    });
+    assert.equal(wrongCurr.status, 401);
+
+    const mismatch = await api(srv.baseUrl, '/api/auth/student/change-password', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${oldToken}` },
+      body: JSON.stringify({
+        currentPassword: 'InitialPass123',
+        newPassword: 'UpdatedPass456',
+        confirmPassword: 'DifferentPass456',
+      }),
+    });
+    assert.equal(mismatch.status, 400);
+
+    const okChange = await api(srv.baseUrl, '/api/auth/student/change-password', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${oldToken}` },
+      body: JSON.stringify({
+        currentPassword: 'InitialPass123',
+        newPassword: 'UpdatedPass456',
+        confirmPassword: 'UpdatedPass456',
+      }),
+    });
+    assert.equal(okChange.status, 200);
+
+    const oldLogin = await api(srv.baseUrl, '/api/auth/student/login', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', password: 'InitialPass123' }),
+    });
+    assert.equal(oldLogin.status, 401);
+
+    const newLogin = await api(srv.baseUrl, '/api/auth/student/login', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', password: 'UpdatedPass456' }),
+    });
+    assert.equal(newLogin.status, 200);
+
+    // 3. Forgot-password recovery flow (generic 202, deduplicate, hashed code on disk, single-use)
+    const unknownReq = await api(srv.baseUrl, '/api/auth/student/recovery-request', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '9999999999', note: 'Unknown roll' }),
+    });
+    assert.equal(unknownReq.status, 202);
+
+    const req1 = await api(srv.baseUrl, '/api/auth/student/recovery-request', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', note: 'Forgot after break' }),
+    });
+    assert.equal(req1.status, 202);
+    assert.equal(req1.body.message, unknownReq.body.message);
+
+    // Duplicate request should be deduplicated
+    await api(srv.baseUrl, '/api/auth/student/recovery-request', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', note: 'Second request' }),
+    });
+
+    const listReq = await api(srv.baseUrl, '/api/admin/recovery-requests', {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(listReq.status, 200);
+    const matching = (listReq.body.requests as Array<{ id: string; roll: string; status: string }>).filter(
+      (r) => r.roll === '2026051101' && r.status === 'pending'
+    );
+    assert.equal(matching.length, 1);
+    const recoveryId = matching[0].id;
+
+    // Student cannot read admin recovery requests
+    const stuListReq = await api(srv.baseUrl, '/api/admin/recovery-requests', {
+      headers: { Authorization: `Bearer ${newLogin.body.token}` },
+    });
+    assert.equal(stuListReq.status, 403);
+
+    const approveReq = await api(srv.baseUrl, `/api/admin/recovery-requests/${recoveryId}/approve`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(approveReq.status, 200);
+    const recoveryCode = approveReq.body.recoveryCode as string;
+    assert.equal(typeof recoveryCode, 'string');
+    assert.equal(recoveryCode.length, 8);
+
+    // Plaintext recovery code MUST NOT be stored on disk
+    const diskRaw = fs.readFileSync(srv.dataFilePath, 'utf8');
+    assert.equal(diskRaw.includes(recoveryCode), false);
+
+    // Wrong code rejected
+    const badReset = await api(srv.baseUrl, '/api/auth/student/recover-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        roll: '2026051101',
+        recoveryCode: 'WRONG999',
+        newPassword: 'RecoveredPass789',
+        confirmPassword: 'RecoveredPass789',
+      }),
+    });
+    assert.equal(badReset.status, 401);
+
+    // Valid code resets password
+    const okReset = await api(srv.baseUrl, '/api/auth/student/recover-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        roll: '2026051101',
+        recoveryCode,
+        newPassword: 'RecoveredPass789',
+        confirmPassword: 'RecoveredPass789',
+      }),
+    });
+    assert.equal(okReset.status, 200);
+
+    // Reusing the same code fails
+    const reuseReset = await api(srv.baseUrl, '/api/auth/student/recover-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        roll: '2026051101',
+        recoveryCode,
+        newPassword: 'AnotherPass999',
+        confirmPassword: 'AnotherPass999',
+      }),
+    });
+    assert.equal(reuseReset.status, 400);
+
+    // Login with recovered password works
+    const recoveredLogin = await api(srv.baseUrl, '/api/auth/student/login', {
+      method: 'POST',
+      body: JSON.stringify({ roll: '2026051101', password: 'RecoveredPass789' }),
+    });
+    assert.equal(recoveredLogin.status, 200);
+
+    // 4. Admin creates new branch/section & student, rejects duplicate roll, edits student
+    const newBranchRes = await api(srv.baseUrl, '/api/admin/branches', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ branch: 'B.Tech AI • Sec-A' }),
+    });
+    assert.equal(newBranchRes.status, 201);
+
+    const addStu = await api(srv.baseUrl, '/api/admin/students', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        roll: '2026999001',
+        fullName: 'Rohan Verma',
+        branch: 'B.Tech AI • Sec-A',
+        gender: 'male',
+        batch: 'P1/T1',
+      }),
+    });
+    assert.equal(addStu.status, 201);
+
+    const dupStu = await api(srv.baseUrl, '/api/admin/students', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        roll: '2026999001',
+        fullName: 'Duplicate Person',
+        branch: 'B.Tech AI • Sec-A',
+        gender: 'male',
+        batch: 'P1/T1',
+      }),
+    });
+    assert.equal(dupStu.status, 409);
+
+    const patchStu = await api(srv.baseUrl, '/api/admin/students/2026999001', {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        fullName: 'Rohan K. Verma',
+        batch: 'P2/T2',
+      }),
+    });
+    assert.equal(patchStu.status, 200);
+    assert.equal(patchStu.body.student.fullName, 'Rohan K. Verma');
+
+    // Newly added student can register and log in using roll + password
+    const newStuReg = await registerStudentAccount(srv.baseUrl, '2026999001', 'RohanPass123');
+    assert.equal(newStuReg.student.fullName, 'Rohan K. Verma');
+    assert.equal(newStuReg.student.branch, 'B.Tech AI • Sec-A');
+
+    // 5. Timetable editor (Admin CRUD, CR & Student read-only, CR blocked from Admin endpoints)
+    const addSlot = await api(srv.baseUrl, '/api/admin/timetables/B.Tech%20ME%20%E2%80%A2%20Sec-B/slot', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        day: 'Monday',
+        start: '16:00',
+        end: '17:00',
+        subject: 'Robotics Seminar',
+        room: 'LH-204',
+        type: 'LECTURE',
+        baseCredits: 1,
+        group: null,
+      }),
+    });
+    assert.equal(addSlot.status, 200);
+    const slotId = addSlot.body.slot.id as string;
+    assert.ok(slotId);
+
+    const stuTimetable = await api(srv.baseUrl, '/api/student/timetable', {
+      headers: { Authorization: `Bearer ${recoveredLogin.body.token}` },
+    });
+    assert.equal(stuTimetable.status, 200);
+    assert.ok(
+      (stuTimetable.body.timetable.slots as Array<{ id: string; subject: string }>).some(
+        (s) => s.id === slotId && s.subject === 'Robotics Seminar'
+      )
+    );
+
+    // 6. Assign CR in B.Tech ME • Sec-B, test timetable & attendance correction request flow
+    const assignCR = await api(srv.baseUrl, '/api/admin/cr/assign', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'B.Tech ME • Sec-B',
+        position: 'MAIN_CR',
+        roll: '2026051101',
+      }),
+    });
+    assert.equal(assignCR.status, 200);
+
+    const crFirstLogin = await api(srv.baseUrl, '/api/cr/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        roll: '2026051101',
+        password: assignCR.body.initialPassword || 'CHE1845',
+      }),
+    });
+    assert.equal(crFirstLogin.status, 200);
+
+    const crReset = await api(srv.baseUrl, '/api/cr/change-password', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${crFirstLogin.body.token}` },
+      body: JSON.stringify({
+        currentPassword: assignCR.body.initialPassword || 'CHE1845',
+        newPassword: 'CrStrongPassword9',
+        confirmPassword: 'CrStrongPassword9',
+      }),
+    });
+    assert.equal(crReset.status, 200);
+    const crToken = crFirstLogin.body.token as string;
+
+    // CR can read own section timetable but gets 403 on Admin timetable endpoint
+    const crTimetable = await api(srv.baseUrl, '/api/cr/timetable', {
+      headers: { Authorization: `Bearer ${crToken}` },
+    });
+    assert.equal(crTimetable.status, 200);
+    assert.ok(
+      (crTimetable.body.timetable.slots as Array<{ id: string }>).some((s) => s.id === slotId)
+    );
+
+    const crBlockedSlot = await api(srv.baseUrl, '/api/admin/timetables/B.Tech%20ME%20%E2%80%A2%20Sec-B/slot', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${crToken}` },
+      body: JSON.stringify({
+        day: 'Monday',
+        start: '17:00',
+        end: '18:00',
+        subject: 'Unauthorized Slot',
+        room: 'LH-101',
+        type: 'LECTURE',
+        baseCredits: 1,
+      }),
+    });
+    assert.equal(crBlockedSlot.status, 403);
+
+    // Admin deletes the custom timetable slot
+    const delSlot = await api(
+      srv.baseUrl,
+      `/api/admin/timetables/B.Tech%20ME%20%E2%80%A2%20Sec-B/slot/${encodeURIComponent(slotId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }
+    );
+    assert.equal(delSlot.status, 200);
+
+    // CR submits correction request for own section student (cross-section rejected with 403)
+    const crossSecReq = await api(srv.baseUrl, '/api/cr/correction-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${crToken}` },
+      body: JSON.stringify({
+        roll: '2026021001',
+        dateKey: '2026-12-18',
+        subject: 'Mathematics',
+        requestedAttendedCredits: 5,
+        requestedConductedCredits: 6,
+        reason: 'Cross-section test should fail',
+      }),
+    });
+    assert.equal(crossSecReq.status, 403);
+
+    // Student gets 403 on CR & Admin correction routes
+    const stuCrCorr = await api(srv.baseUrl, '/api/cr/correction-requests', {
+      headers: { Authorization: `Bearer ${recoveredLogin.body.token}` },
+    });
+    assert.equal(stuCrCorr.status, 403);
+
+    const stuAdminCorr = await api(srv.baseUrl, '/api/admin/correction-requests', {
+      headers: { Authorization: `Bearer ${recoveredLogin.body.token}` },
+    });
+    assert.equal(stuAdminCorr.status, 403);
+
+    const okCorr = await api(srv.baseUrl, '/api/cr/correction-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${crToken}` },
+      body: JSON.stringify({
+        roll: '2026051102',
+        dateKey: '2026-12-18',
+        subject: 'Engineering Mechanics',
+        requestedAttendedCredits: 10,
+        requestedConductedCredits: 12,
+        reason: 'Student was present during GPS outage',
+      }),
+    });
+    assert.equal(okCorr.status, 201);
+    const corrId = okCorr.body.request.id as string;
+
+    const approveCorr = await api(srv.baseUrl, `/api/admin/correction-requests/${corrId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        decision: 'approve',
+        adminNote: 'Verified with lab register',
+      }),
+    });
+    assert.equal(approveCorr.status, 200);
+    assert.equal(approveCorr.body.request.status, 'approved');
+
+    // Verify 60m geofence default remains intact
+    const stuGeo = await api(srv.baseUrl, '/api/student/geofence', {
+      headers: { Authorization: `Bearer ${recoveredLogin.body.token}` },
+    });
+    assert.equal(stuGeo.status, 200);
+    for (const z of Object.values(stuGeo.body.zones) as Array<{ radius: number }>) {
+      assert.equal(z.radius, 60);
+    }
+
+    // 7. Admin removes custom student; CR & Student receive 403; removed student cannot login
+    const stuDeleteBlocked = await api(srv.baseUrl, '/api/admin/students/2026999001', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${recoveredLogin.body.token}` },
+    });
+    assert.equal(stuDeleteBlocked.status, 403);
+
+    const crDeleteBlocked = await api(srv.baseUrl, '/api/admin/students/2026999001', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${crToken}` },
+    });
+    assert.equal(crDeleteBlocked.status, 403);
+
+    const delCustomStu = await api(srv.baseUrl, '/api/admin/students/2026999001', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(delCustomStu.status, 200);
+    assert.equal(delCustomStu.body.ok, true);
+
+    const deletedLookup = await api(srv.baseUrl, '/api/auth/student/lookup?roll=2026999001');
+    assert.equal(deletedLookup.status, 404);
+
+    // Removing a base directory student who holds a CR slot tombstones them and clears CR session
+    const delBaseCR = await api(srv.baseUrl, '/api/admin/students/2026051101', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(delBaseCR.status, 200);
+
+    const revokedCRCheck = await api(srv.baseUrl, '/api/cr/me', {
+      headers: { Authorization: `Bearer ${crToken}` },
+    });
+    assert.equal(revokedCRCheck.status, 401);
+
+    // Re-adding a previously tombstoned student clears the tombstone cleanly
+    const reAdd = await api(srv.baseUrl, '/api/admin/students', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        roll: '2026051101',
+        fullName: 'Aayush Mishra',
+        branch: 'B.Tech ME • Sec-B',
+        gender: 'male',
+        batch: 'P1/T1',
+      }),
+    });
+    assert.equal(reAdd.status, 201);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Single vote per student (409), poll resultsVisibility masking, and notice attachment validation', async () => {
+  const srv = await startTestServer();
+  try {
+    const setupRes = await api(srv.baseUrl, '/api/admin/setup', {
+      method: 'POST',
+      body: JSON.stringify({ password: 'AdminRootPassword1', confirmPassword: 'AdminRootPassword1' }),
+    });
+    assert.equal(setupRes.status, 201);
+    const adminToken = setupRes.body.token as string;
+
+    const student = await registerStudentAccount(srv.baseUrl, '2026051103', 'StudentPass123');
+    const secondStudent = await registerStudentAccount(srv.baseUrl, '2026051104', 'StudentPass456');
+
+    // 1. Poll with resultsVisibility = 'after_vote' hides counts before vote and reveals after vote
+    const afterVotePollRes = await api(srv.baseUrl, '/api/admin/polls', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        question: 'Lab batch swap?',
+        options: ['Yes', 'No'],
+        resultsVisibility: 'after_vote',
+      }),
+    });
+    assert.equal(afterVotePollRes.status, 201);
+    const afterVotePollId = afterVotePollRes.body.poll.id as string;
+    assert.equal(afterVotePollRes.body.poll.resultsVisibility, 'after_vote');
+
+    const beforeVoteFeed = await api(srv.baseUrl, '/api/section/feed', {
+      headers: { Authorization: `Bearer ${student.token}` },
+    });
+    assert.equal(beforeVoteFeed.status, 200);
+    const hiddenPoll = beforeVoteFeed.body.polls.find((p: { id: string }) => p.id === afterVotePollId);
+    assert.equal(hiddenPoll.resultsVisible, false);
+    assert.equal(hiddenPoll.totalVotes, 0);
+    assert.ok(hiddenPoll.options.every((o: { votes: number }) => o.votes === 0));
+
+    // Student votes once -> succeeds & now sees results
+    const firstVote = await api(srv.baseUrl, `/api/section/polls/${afterVotePollId}/vote`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${student.token}` },
+      body: JSON.stringify({ optionId: 'opt-1' }),
+    });
+    assert.equal(firstVote.status, 200);
+    assert.equal(firstVote.body.poll.resultsVisible, true);
+    assert.equal(firstVote.body.poll.totalVotes, 1);
+    assert.equal(firstVote.body.poll.userVotedOptionId, 'opt-1');
+
+    // Second vote by same student -> strictly rejected with 409 ALREADY_VOTED
+    const repeatVote = await api(srv.baseUrl, `/api/section/polls/${afterVotePollId}/vote`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${student.token}` },
+      body: JSON.stringify({ optionId: 'opt-2' }),
+    });
+    assert.equal(repeatVote.status, 409);
+    assert.equal(repeatVote.body.code, 'ALREADY_VOTED');
+
+    // Another student who has not voted still has results masked
+    const otherFeed = await api(srv.baseUrl, '/api/section/feed', {
+      headers: { Authorization: `Bearer ${secondStudent.token}` },
+    });
+    const maskedForOther = otherFeed.body.polls.find((p: { id: string }) => p.id === afterVotePollId);
+    assert.equal(maskedForOther.resultsVisible, false);
+    assert.equal(maskedForOther.totalVotes, 0);
+
+    // 2. Poll with resultsVisibility = 'after_close' stays masked even after voting until closed
+    const afterCloseRes = await api(srv.baseUrl, '/api/admin/polls', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        question: 'Final exam review session?',
+        options: ['Thursday', 'Friday'],
+        resultsVisibility: 'after_close',
+      }),
+    });
+    assert.equal(afterCloseRes.status, 201);
+    const afterClosePollId = afterCloseRes.body.poll.id as string;
+
+    const voteWhileOpen = await api(srv.baseUrl, `/api/section/polls/${afterClosePollId}/vote`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${student.token}` },
+      body: JSON.stringify({ optionId: 'opt-1' }),
+    });
+    assert.equal(voteWhileOpen.status, 200);
+    assert.equal(voteWhileOpen.body.poll.resultsVisible, false);
+    assert.equal(voteWhileOpen.body.poll.totalVotes, 0);
+
+    const closeRes = await api(srv.baseUrl, `/api/admin/polls/${afterClosePollId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ closed: true }),
+    });
+    assert.equal(closeRes.status, 200);
+
+    const afterCloseFeed = await api(srv.baseUrl, '/api/section/feed', {
+      headers: { Authorization: `Bearer ${student.token}` },
+    });
+    const revealedAfterClose = afterCloseFeed.body.polls.find((p: { id: string }) => p.id === afterClosePollId);
+    assert.equal(revealedAfterClose.resultsVisible, true);
+    assert.equal(revealedAfterClose.totalVotes, 1);
+
+    // 3. Notices reject unsafe attachment URLs and save valid https links (latest first)
+    const badNotice = await api(srv.baseUrl, '/api/admin/announcements', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        title: 'Unsafe Notice',
+        message: 'Should be rejected',
+        attachments: [{ name: 'Bad', url: 'javascript:alert(1)' }],
+      }),
+    });
+    assert.equal(badNotice.status, 400);
+
+    const olderNotice = await api(srv.baseUrl, '/api/admin/announcements', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        title: 'Older Circular',
+        message: 'First published circular',
+        attachments: [{ name: 'Circular PDF', url: 'https://mmmut.ac.in/circular.pdf', type: 'PDF' }],
+      }),
+    });
+    assert.equal(olderNotice.status, 201);
+    assert.equal(olderNotice.body.announcement.attachments.length, 1);
+
+    await new Promise((r) => setTimeout(r, 15));
+    const newerNotice = await api(srv.baseUrl, '/api/admin/announcements', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch: 'ALL SECTIONS',
+        title: 'Latest Circular',
+        message: 'Newest circular appears first',
+      }),
+    });
+    assert.equal(newerNotice.status, 201);
+
+    const studentFeed = await api(srv.baseUrl, '/api/section/feed', {
+      headers: { Authorization: `Bearer ${student.token}` },
+    });
+    assert.equal(studentFeed.status, 200);
+    assert.equal(studentFeed.body.announcements[0].id, newerNotice.body.announcement.id);
+    assert.equal(studentFeed.body.announcements[1].id, olderNotice.body.announcement.id);
+    assert.equal(studentFeed.body.announcements[1].attachments[0].name, 'Circular PDF');
+  } finally {
+    await srv.close();
+  }
+});

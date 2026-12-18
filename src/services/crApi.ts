@@ -1,9 +1,16 @@
 import type {
   AdminAttendanceOverview,
+  AdminStudentAttendanceRow,
+  AttendanceCorrectionRequest,
+  BatchGroup,
   CRPosition,
   CRSessionProfile,
+  EffectiveBranchTimetable,
   GeofenceActivityLog,
   GeofenceZone,
+  NoticeAttachment,
+  PasswordRecoveryRequestView,
+  PollResultsVisibility,
   SectionAnnouncement,
   SectionAttendanceSummary,
   SectionCRRoster,
@@ -12,6 +19,7 @@ import type {
   SectionPollView,
   StudentGender,
   StudentGeofenceStatus,
+  TimetableSlot,
 } from '../types/attendance';
 
 export class ApiError extends Error {
@@ -264,6 +272,244 @@ export function resetAdminStudentPassword(token: string, payload: { roll: string
   );
 }
 
+export function createAdminBranch(token: string, branch: string) {
+  return requestJson<{ branch: string; branches: string[] }>(
+    '/api/admin/branches',
+    {
+      method: 'POST',
+      body: JSON.stringify({ branch }),
+    },
+    token
+  );
+}
+
+export function createAdminStudent(
+  token: string,
+  payload: {
+    roll: string;
+    fullName: string;
+    branch: string;
+    section?: string;
+    batch: BatchGroup;
+    gender: StudentGender;
+  }
+) {
+  return requestJson<{ student: AdminStudentAttendanceRow }>(
+    '/api/admin/students',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function updateAdminStudentRecord(
+  token: string,
+  roll: string,
+  payload: Partial<{
+    fullName: string;
+    branch: string;
+    section: string;
+    batch: BatchGroup;
+    gender: StudentGender;
+  }>
+) {
+  return requestJson<{ student: AdminStudentAttendanceRow }>(
+    `/api/admin/students/${encodeURIComponent(roll)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function deleteAdminStudent(token: string, roll: string) {
+  return requestJson<{ ok: boolean; roll: string; removedFromBranch: string }>(
+    `/api/admin/students/${encodeURIComponent(roll)}`,
+    {
+      method: 'DELETE',
+    },
+    token
+  );
+}
+
+export function fetchAdminRecoveryRequests(token: string) {
+  return requestJson<{ requests: PasswordRecoveryRequestView[] }>(
+    '/api/admin/recovery-requests',
+    {},
+    token
+  );
+}
+
+export function approveAdminRecoveryRequest(token: string, id: string) {
+  return requestJson<{
+    request: PasswordRecoveryRequestView;
+    recoveryCode: string;
+    expiresAt: string;
+  }>(
+    `/api/admin/recovery-requests/${encodeURIComponent(id)}/approve`,
+    { method: 'POST' },
+    token
+  );
+}
+
+export function rejectAdminRecoveryRequest(token: string, id: string) {
+  return requestJson<{ request: PasswordRecoveryRequestView }>(
+    `/api/admin/recovery-requests/${encodeURIComponent(id)}/reject`,
+    { method: 'POST' },
+    token
+  );
+}
+
+export function fetchAdminTimetable(token: string, branch: string) {
+  const q = new URLSearchParams({ branch }).toString();
+  return requestJson<{ branches: string[]; timetable: EffectiveBranchTimetable }>(
+    `/api/admin/timetables?${q}`,
+    {},
+    token
+  );
+}
+
+export function upsertAdminTimetableSlot(
+  token: string,
+  branch: string,
+  slot: Partial<TimetableSlot> & {
+    day: string;
+    start: string;
+    end: string;
+    subject: string;
+    type: string;
+    room: string;
+    baseCredits: number;
+  }
+) {
+  return requestJson<{ timetable: EffectiveBranchTimetable; slot: TimetableSlot }>(
+    `/api/admin/timetables/${encodeURIComponent(branch)}/slot`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(slot),
+    },
+    token
+  );
+}
+
+export function deleteAdminTimetableSlot(token: string, branch: string, slotId: string) {
+  return requestJson<{ timetable: EffectiveBranchTimetable }>(
+    `/api/admin/timetables/${encodeURIComponent(branch)}/slot/${encodeURIComponent(slotId)}`,
+    { method: 'DELETE' },
+    token
+  );
+}
+
+export function fetchAdminCorrectionRequests(token: string, branch?: string) {
+  const q = branch ? `?${new URLSearchParams({ branch }).toString()}` : '';
+  return requestJson<{ requests: AttendanceCorrectionRequest[] }>(
+    `/api/admin/correction-requests${q}`,
+    {},
+    token
+  );
+}
+
+export function resolveAdminCorrectionRequest(
+  token: string,
+  id: string,
+  payload: { decision: 'approve' | 'reject'; adminNote?: string }
+) {
+  return requestJson<{ request: AttendanceCorrectionRequest }>(
+    `/api/admin/correction-requests/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function fetchAdminPolls(token: string, branch?: string) {
+  const q = branch ? `?${new URLSearchParams({ branch }).toString()}` : '';
+  return requestJson<{ polls: SectionPollView[]; branches: string[] }>(
+    `/api/admin/polls${q}`,
+    {},
+    token
+  );
+}
+
+export function createAdminPoll(
+  token: string,
+  payload: {
+    branch: string;
+    question: string;
+    options: string[];
+    resultsVisibility?: PollResultsVisibility;
+  }
+) {
+  return requestJson<{ poll: SectionPollView }>(
+    '/api/admin/polls',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function toggleAdminPollClosed(token: string, id: string, closed: boolean) {
+  return requestJson<{ poll: SectionPollView }>(
+    `/api/admin/polls/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ closed }),
+    },
+    token
+  );
+}
+
+export function deleteAdminPoll(token: string, id: string) {
+  return requestJson<{ ok: boolean }>(
+    `/api/admin/polls/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    token
+  );
+}
+
+export function fetchAdminAnnouncements(token: string, branch?: string) {
+  const q = branch ? `?${new URLSearchParams({ branch }).toString()}` : '';
+  return requestJson<{ announcements: SectionAnnouncement[] }>(
+    `/api/admin/announcements${q}`,
+    {},
+    token
+  );
+}
+
+export function createAdminAnnouncement(
+  token: string,
+  payload: {
+    branch: string;
+    title: string;
+    message: string;
+    attachments?: NoticeAttachment[];
+  }
+) {
+  return requestJson<{ announcement: SectionAnnouncement }>(
+    '/api/admin/announcements',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function deleteAdminAnnouncement(token: string, id: string) {
+  return requestJson<{ ok: boolean }>(
+    `/api/admin/announcements/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    token
+  );
+}
+
 // ==================== CR API ====================
 
 export function loginCR(roll: string, password: string) {
@@ -271,6 +517,15 @@ export function loginCR(roll: string, password: string) {
     token: string;
     crProfile: CRSessionProfile;
     mustChangePassword: boolean;
+    studentToken?: string | null;
+    student?: {
+      username: string;
+      fullName: string;
+      branch: string;
+      section: string;
+      batch: 'P1/T1' | 'P2/T2';
+      gender: StudentGender;
+    } | null;
   }>('/api/cr/login', {
     method: 'POST',
     body: JSON.stringify({ roll, password }),
@@ -281,7 +536,19 @@ export function changeCRPassword(
   token: string,
   payload: { currentPassword: string; newPassword: string; confirmPassword: string }
 ) {
-  return requestJson<{ ok: boolean; crProfile: CRSessionProfile }>(
+  return requestJson<{
+    ok: boolean;
+    crProfile: CRSessionProfile;
+    studentToken?: string | null;
+    student?: {
+      username: string;
+      fullName: string;
+      branch: string;
+      section: string;
+      batch: 'P1/T1' | 'P2/T2';
+      gender: StudentGender;
+    } | null;
+  }>(
     '/api/cr/change-password',
     {
       method: 'POST',
@@ -300,6 +567,39 @@ export function fetchCRAttendance(token: string, branch: string) {
   return requestJson<SectionAttendanceSummary>(`/api/cr/attendance?${q}`, {}, token);
 }
 
+export function fetchCRTimetable(token: string) {
+  return requestJson<{ timetable: EffectiveBranchTimetable }>('/api/cr/timetable', {}, token);
+}
+
+export function fetchCRCorrectionRequests(token: string) {
+  return requestJson<{ branch: string; requests: AttendanceCorrectionRequest[] }>(
+    '/api/cr/correction-requests',
+    {},
+    token
+  );
+}
+
+export function createCRCorrectionRequest(
+  token: string,
+  payload: {
+    roll: string;
+    subject: string;
+    dateKey: string;
+    requestedAttendedCredits: number;
+    requestedConductedCredits: number;
+    reason: string;
+  }
+) {
+  return requestJson<{ request: AttendanceCorrectionRequest }>(
+    '/api/cr/correction-requests',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
 export function fetchCRAnnouncements(token: string, branch: string) {
   const q = new URLSearchParams({ branch }).toString();
   return requestJson<{ branch: string; announcements: SectionAnnouncement[] }>(
@@ -311,7 +611,12 @@ export function fetchCRAnnouncements(token: string, branch: string) {
 
 export function createCRAnnouncement(
   token: string,
-  payload: { branch: string; title: string; message: string }
+  payload: {
+    branch: string;
+    title: string;
+    message: string;
+    attachments?: NoticeAttachment[];
+  }
 ) {
   return requestJson<{ announcement: SectionAnnouncement }>(
     '/api/cr/announcements',
@@ -338,7 +643,12 @@ export function fetchCRPolls(token: string, branch: string) {
 
 export function createCRPoll(
   token: string,
-  payload: { branch: string; question: string; options: string[] }
+  payload: {
+    branch: string;
+    question: string;
+    options: string[];
+    resultsVisibility?: PollResultsVisibility;
+  }
 ) {
   return requestJson<{ poll: SectionPollView }>(
     '/api/cr/polls',
@@ -523,6 +833,37 @@ export function changeStudentPassword(
     },
     token
   );
+}
+
+export function requestStudentPasswordRecovery(payload: { roll: string; note?: string }) {
+  return requestJson<{ ok: boolean; message: string }>('/api/auth/student/recovery-request', {
+    method: 'POST',
+    body: JSON.stringify({
+      roll: payload.roll.trim().toLowerCase(),
+      note: payload.note || '',
+    }),
+  });
+}
+
+export function recoverStudentPasswordWithCode(payload: {
+  roll: string;
+  recoveryCode: string;
+  newPassword: string;
+  confirmPassword: string;
+}) {
+  return requestJson<{ ok: boolean; message: string }>('/api/auth/student/recover-password', {
+    method: 'POST',
+    body: JSON.stringify({
+      roll: payload.roll.trim().toLowerCase(),
+      recoveryCode: payload.recoveryCode.trim().toUpperCase(),
+      newPassword: payload.newPassword,
+      confirmPassword: payload.confirmPassword,
+    }),
+  });
+}
+
+export function fetchStudentTimetable(token: string) {
+  return requestJson<{ timetable: EffectiveBranchTimetable }>('/api/student/timetable', {}, token);
 }
 
 export function linkStudentFirebaseAccount(token: string, firebaseUid: string) {

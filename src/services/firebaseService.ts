@@ -6,7 +6,14 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  FIRESTORE_TIMEOUT_MS,
+  handleFirestoreError,
+  OperationType,
+  withFirestoreTimeout,
+} from '../firebase';
 import type { StudentProfile } from '../types/attendance';
 import { extractSectionFromBranch } from '../data/students';
 
@@ -54,33 +61,45 @@ export async function syncStudentToFirestore(
   const branch = profile.branch.trim().slice(0, 80);
   const section = (profile.section || extractSectionFromBranch(branch)).trim().slice(0, 40);
   const branchId = branchToFirestoreId(branch);
+  const safeConducted = Math.min(2000, Math.max(0, Math.round(conductedCredits)));
+  const safeAttended = Math.min(safeConducted, Math.max(0, Math.round(attendedCredits)));
+  const safeLogs = Math.min(5000, Math.max(0, Math.round(logsCount)));
 
   const userPath = `users/${uid}`;
   try {
-    const existingUser = await getDoc(doc(db, 'users', uid));
+    const existingUser = await withFirestoreTimeout(
+      getDoc(doc(db, 'users', uid)),
+      FIRESTORE_TIMEOUT_MS,
+      'Read user profile'
+    );
     if (!existingUser.exists()) {
-      await setDoc(doc(db, 'users', uid), {
-        uid,
-        roll,
-        fullName,
-        branch,
-        section,
-        branchId,
-        role: 'student',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(
-        doc(db, 'users', uid),
-        {
+      await withFirestoreTimeout(
+        setDoc(doc(db, 'users', uid), {
+          uid,
+          roll,
           fullName,
           branch,
           section,
           branchId,
+          role: 'student',
+          createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        },
-        { merge: true }
+        }),
+        FIRESTORE_TIMEOUT_MS,
+        'Create user profile'
+      );
+    } else {
+      await withFirestoreTimeout(
+        setDoc(
+          doc(db, 'users', uid),
+          {
+            fullName,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ),
+        FIRESTORE_TIMEOUT_MS,
+        'Update user profile'
       );
     }
   } catch (error) {
@@ -89,28 +108,37 @@ export async function syncStudentToFirestore(
 
   const studentPath = `students/${roll}`;
   try {
-    const existingStudent = await getDoc(doc(db, 'students', roll));
+    const existingStudent = await withFirestoreTimeout(
+      getDoc(doc(db, 'students', roll)),
+      FIRESTORE_TIMEOUT_MS,
+      'Read student record'
+    );
     if (!existingStudent.exists()) {
-      await setDoc(doc(db, 'students', roll), {
-        roll,
-        fullName,
-        branch,
-        section,
-        batch: profile.batch,
-        boundUid: uid,
-        updatedAt: serverTimestamp(),
-      });
-    } else if (existingStudent.data()?.boundUid === uid) {
-      await setDoc(
-        doc(db, 'students', roll),
-        {
+      await withFirestoreTimeout(
+        setDoc(doc(db, 'students', roll), {
+          roll,
           fullName,
           branch,
           section,
           batch: profile.batch,
+          boundUid: uid,
           updatedAt: serverTimestamp(),
-        },
-        { merge: true }
+        }),
+        FIRESTORE_TIMEOUT_MS,
+        'Create student record'
+      );
+    } else if (existingStudent.data()?.boundUid === uid) {
+      await withFirestoreTimeout(
+        setDoc(
+          doc(db, 'students', roll),
+          {
+            fullName,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        ),
+        FIRESTORE_TIMEOUT_MS,
+        'Update student record'
       );
     }
   } catch (error) {
@@ -119,18 +147,22 @@ export async function syncStudentToFirestore(
 
   const ledgerPath = `attendanceLedgers/${roll}`;
   try {
-    await setDoc(
-      doc(db, 'attendanceLedgers', roll),
-      {
-        roll,
-        ownerUid: uid,
-        branch,
-        attendedCredits: Math.max(0, attendedCredits),
-        conductedCredits: Math.max(0, conductedCredits),
-        logsCount: Math.max(0, logsCount),
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
+    await withFirestoreTimeout(
+      setDoc(
+        doc(db, 'attendanceLedgers', roll),
+        {
+          roll,
+          ownerUid: uid,
+          branch,
+          attendedCredits: safeAttended,
+          conductedCredits: safeConducted,
+          logsCount: safeLogs,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ),
+      FIRESTORE_TIMEOUT_MS,
+      'Sync attendance ledger'
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, ledgerPath);

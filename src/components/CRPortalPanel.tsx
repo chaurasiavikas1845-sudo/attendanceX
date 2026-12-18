@@ -2,14 +2,20 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
+  Building2,
+  CalendarDays,
+  ClipboardEdit,
   Crosshair,
+  FlaskConical,
   History,
   KeyRound,
+  LayoutDashboard,
   Lock,
   LogOut,
   MapPin,
   Megaphone,
   Navigation,
+  Paperclip,
   Plus,
   RefreshCw,
   Save,
@@ -23,14 +29,17 @@ import {
   calibrateAllCRZones,
   changeCRPassword,
   createCRAnnouncement,
+  createCRCorrectionRequest,
   createCRPoll,
   deleteCRAnnouncement,
   deleteCRGeofenceZone,
   deleteCRPoll,
   fetchCRAnnouncements,
   fetchCRAttendance,
+  fetchCRCorrectionRequests,
   fetchCRGeofences,
   fetchCRPolls,
+  fetchCRTimetable,
   loginCR,
   logoutCR,
   toggleCRPollClosed,
@@ -38,19 +47,45 @@ import {
   upsertCRGeofenceZone,
 } from '../services/crApi';
 import type {
+  AttendanceCorrectionRequest,
   CRSessionProfile,
+  EffectiveBranchTimetable,
   GeofenceActivityLog,
   GeofenceZone,
+  NoticeAttachment,
+  PollResultsVisibility,
   SectionAnnouncement,
   SectionAttendanceSummary,
   SectionGeofenceConfig,
   SectionPollView,
+  StudentProfile,
 } from '../types/attendance';
-import { CR_POSITION_LABELS, INITIAL_CR_PASSWORD } from '../utils/crLogic';
+import {
+  CR_POSITION_LABELS,
+  DEFAULT_GEOFENCE_RADIUS,
+  INITIAL_CR_PASSWORD,
+  POLL_RESULTS_VISIBILITY_OPTIONS,
+  getAuthorPositionLabel,
+} from '../utils/crLogic';
+import { AttachmentFieldsEditor } from './AttachmentFieldsEditor';
+import { CorrectionRequestsPanel } from './CorrectionRequestsPanel';
+import { StudentSecurityCard } from './StudentSecurityCard';
+import { TimetableViewer } from './TimetableViewer';
+
+export interface CRAuthenticatedPayload {
+  token: string;
+  crProfile: CRSessionProfile;
+  studentToken: string | null;
+  student: StudentProfile | null;
+}
 
 interface CRPortalPanelProps {
   defaultRoll?: string;
   lockedRoll?: string;
+  initialToken?: string | null;
+  initialProfile?: CRSessionProfile | null;
+  onCRAuthenticated?: (payload: CRAuthenticatedPayload) => void;
+  onCRSessionClosed?: () => void;
   onNotify: (message: string, type?: 'success' | 'danger' | 'info') => void;
   onBack?: () => void;
   backLabel?: string;
@@ -58,7 +93,16 @@ interface CRPortalPanelProps {
   onGeofencesUpdated?: () => void;
 }
 
-type CRSubTab = 'attendance' | 'polls' | 'announcements' | 'geofence';
+type CRSubTab =
+  | 'dashboard'
+  | 'polls'
+  | 'notices'
+  | 'corrections'
+  | 'timetable'
+  | 'classroom-lab'
+  | 'geofence'
+  | 'attendance'
+  | 'security';
 
 interface ZoneDraft {
   name: string;
@@ -68,17 +112,25 @@ interface ZoneDraft {
   radius: number;
 }
 
+function isLabZone(zone: GeofenceZone): boolean {
+  return zone.id.includes('-LAB-') || /lab|practical|workshop/i.test(`${zone.name} ${zone.desc}`);
+}
+
 export function CRPortalPanel({
   defaultRoll = '',
   lockedRoll,
+  initialToken = null,
+  initialProfile = null,
+  onCRAuthenticated,
+  onCRSessionClosed,
   onNotify,
   onBack,
   backLabel = 'Back',
   onSectionFeedUpdated,
   onGeofencesUpdated,
 }: CRPortalPanelProps) {
-  const [crToken, setCrToken] = useState<string | null>(null);
-  const [crProfile, setCrProfile] = useState<CRSessionProfile | null>(null);
+  const [crToken, setCrToken] = useState<string | null>(initialToken);
+  const [crProfile, setCrProfile] = useState<CRSessionProfile | null>(initialProfile);
 
   const [rollInput, setRollInput] = useState(lockedRoll || defaultRoll);
   const [passwordInput, setPasswordInput] = useState('');
@@ -89,33 +141,50 @@ export function CRPortalPanel({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPass, setChangingPass] = useState(false);
 
-  const [subTab, setSubTab] = useState<CRSubTab>('attendance');
+  const [subTab, setSubTab] = useState<CRSubTab>('dashboard');
   const [attendance, setAttendance] = useState<SectionAttendanceSummary | null>(null);
   const [polls, setPolls] = useState<SectionPollView[]>([]);
   const [announcements, setAnnouncements] = useState<SectionAnnouncement[]>([]);
+  const [correctionRequests, setCorrectionRequests] = useState<AttendanceCorrectionRequest[]>([]);
+  const [sectionTimetable, setSectionTimetable] = useState<EffectiveBranchTimetable | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
+  const [attendanceOnlyBelow75, setAttendanceOnlyBelow75] = useState(false);
 
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
+  const [pollResultsVisibility, setPollResultsVisibility] = useState<PollResultsVisibility>('always');
   const [creatingPoll, setCreatingPoll] = useState(false);
 
   const [annTitle, setAnnTitle] = useState('');
   const [annMessage, setAnnMessage] = useState('');
+  const [annAttachments, setAnnAttachments] = useState<NoticeAttachment[]>([]);
   const [sendingAnn, setSendingAnn] = useState(false);
 
   // Geofence management state
   const [globalGeofenceEnabled, setGlobalGeofenceEnabled] = useState(true);
-  const [canManageGeofence, setCanManageGeofence] = useState(true);
+  const [canManageGeofence, setCanManageGeofence] = useState(
+    initialProfile?.canManageGeofence ?? true
+  );
   const [geofenceConfig, setGeofenceConfig] = useState<SectionGeofenceConfig | null>(null);
   const [geofenceLogs, setGeofenceLogs] = useState<GeofenceActivityLog[]>([]);
   const [zoneDrafts, setZoneDrafts] = useState<Record<string, ZoneDraft>>({});
+  const [venueFilter, setVenueFilter] = useState<'all' | 'classroom' | 'lab'>('all');
+  const [newVenueType, setNewVenueType] = useState<'classroom' | 'lab'>('classroom');
   const [newZoneName, setNewZoneName] = useState('');
   const [newZoneDesc, setNewZoneDesc] = useState('');
   const [newZoneLat, setNewZoneLat] = useState('');
   const [newZoneLng, setNewZoneLng] = useState('');
-  const [newZoneRadius, setNewZoneRadius] = useState(40);
+  const [newZoneRadius, setNewZoneRadius] = useState(DEFAULT_GEOFENCE_RADIUS);
   const [geofenceBusy, setGeofenceBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialToken && initialProfile) {
+      setCrToken(initialToken);
+      setCrProfile(initialProfile);
+      setCanManageGeofence(initialProfile.canManageGeofence);
+    }
+  }, [initialToken, initialProfile]);
 
   const syncZoneDrafts = useCallback((cfg: SectionGeofenceConfig) => {
     const drafts: Record<string, ZoneDraft> = {};
@@ -125,7 +194,7 @@ export function CRPortalPanel({
         desc: zone.desc,
         lat: zone.lat !== null ? String(zone.lat) : '',
         lng: zone.lng !== null ? String(zone.lng) : '',
-        radius: zone.radius,
+        radius: zone.radius || DEFAULT_GEOFENCE_RADIUS,
       };
     }
     setZoneDrafts(drafts);
@@ -135,15 +204,21 @@ export function CRPortalPanel({
     async (token: string, branch: string) => {
       setLoadingData(true);
       try {
-        const [attRes, pollRes, annRes, geoRes] = await Promise.all([
+        const [attRes, pollRes, annRes, geoRes, corRes, ttRes] = await Promise.all([
           fetchCRAttendance(token, branch),
           fetchCRPolls(token, branch),
           fetchCRAnnouncements(token, branch),
           fetchCRGeofences(token, branch),
+          fetchCRCorrectionRequests(token).catch(() => ({ branch, requests: [] })),
+          fetchCRTimetable(token).catch(() => null),
         ]);
         setAttendance(attRes);
         setPolls(pollRes.polls);
         setAnnouncements(annRes.announcements);
+        setCorrectionRequests(corRes.requests);
+        if (ttRes) {
+          setSectionTimetable(ttRes.timetable);
+        }
         setGlobalGeofenceEnabled(geoRes.globalEnabled);
         setCanManageGeofence(geoRes.canManageGeofence);
         setGeofenceConfig(geoRes.config);
@@ -199,6 +274,12 @@ export function CRPortalPanel({
           `Signed in as ${CR_POSITION_LABELS[res.crProfile.position]} (${res.crProfile.branch}).`,
           'success'
         );
+        onCRAuthenticated?.({
+          token: res.token,
+          crProfile: res.crProfile,
+          studentToken: res.studentToken ?? null,
+          student: res.student ?? null,
+        });
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'CR sign-in failed.', 'danger');
@@ -221,7 +302,13 @@ export function CRPortalPanel({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      onNotify('CR password updated. Welcome to your Section CR Portal.', 'success');
+      onNotify('CR password updated. Welcome to your CR Section.', 'success');
+      onCRAuthenticated?.({
+        token: crToken,
+        crProfile: res.crProfile,
+        studentToken: res.studentToken ?? null,
+        student: res.student ?? null,
+      });
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not change CR password.', 'danger');
     } finally {
@@ -241,7 +328,8 @@ export function CRPortalPanel({
     if (tok) {
       await logoutCR(tok).catch(() => {});
     }
-    onNotify('Signed out from CR Portal.', 'info');
+    onNotify('Signed out from CR Section.', 'info');
+    onCRSessionClosed?.();
   };
 
   const handleCreatePoll = async (e: React.FormEvent) => {
@@ -258,10 +346,12 @@ export function CRPortalPanel({
         branch: crProfile.branch,
         question: pollQuestion,
         options: cleanOptions,
+        resultsVisibility: pollResultsVisibility,
       });
       setPolls((prev) => [res.poll, ...prev]);
       setPollQuestion('');
       setPollOptions(['', '']);
+      setPollResultsVisibility('always');
       onSectionFeedUpdated?.();
       onNotify('Poll published to your section.', 'success');
     } catch (err) {
@@ -304,14 +394,16 @@ export function CRPortalPanel({
         branch: crProfile.branch,
         title: annTitle,
         message: annMessage,
+        attachments: annAttachments.filter((a) => a.name.trim() && a.url.trim()),
       });
       setAnnouncements((prev) => [res.announcement, ...prev]);
       setAnnTitle('');
       setAnnMessage('');
+      setAnnAttachments([]);
       onSectionFeedUpdated?.();
-      onNotify(`Announcement sent to ${crProfile.branch}.`, 'success');
+      onNotify(`Notice posted to ${crProfile.branch}.`, 'success');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to send announcement.', 'danger');
+      onNotify(err instanceof Error ? err.message : 'Failed to post notice.', 'danger');
     } finally {
       setSendingAnn(false);
     }
@@ -323,9 +415,9 @@ export function CRPortalPanel({
       await deleteCRAnnouncement(crToken, id);
       setAnnouncements((prev) => prev.filter((a) => a.id !== id));
       onSectionFeedUpdated?.();
-      onNotify('Announcement deleted.', 'info');
+      onNotify('Notice deleted.', 'info');
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Failed to delete announcement.', 'danger');
+      onNotify(err instanceof Error ? err.message : 'Failed to delete notice.', 'danger');
     }
   };
 
@@ -370,10 +462,10 @@ export function CRPortalPanel({
         desc: draft.desc,
         lat: draft.lat.trim() === '' ? null : Number(draft.lat),
         lng: draft.lng.trim() === '' ? null : Number(draft.lng),
-        radius: Number(draft.radius) || 40,
+        radius: Number(draft.radius) || DEFAULT_GEOFENCE_RADIUS,
       });
       await refreshCRGeofences();
-      onNotify(`Saved geofence settings for ${draft.name}.`, 'success');
+      onNotify(`Saved GPS geofence settings for ${draft.name}.`, 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save geofence zone.', 'danger');
     } finally {
@@ -394,7 +486,7 @@ export function CRPortalPanel({
         desc: draft?.desc || zone.desc,
         lat: pos.lat,
         lng: pos.lng,
-        radius: draft?.radius || zone.radius,
+        radius: draft?.radius || zone.radius || DEFAULT_GEOFENCE_RADIUS,
       });
       await refreshCRGeofences();
       onNotify(`Captured GPS (${pos.lat}, ${pos.lng}) for ${zone.name}.`, 'success');
@@ -414,6 +506,7 @@ export function CRPortalPanel({
         branch: crProfile.branch,
         lat: pos.lat,
         lng: pos.lng,
+        radius: DEFAULT_GEOFENCE_RADIUS,
       });
       await refreshCRGeofences();
       onNotify(`All zones in ${crProfile.branch} calibrated to your current GPS.`, 'success');
@@ -449,21 +542,29 @@ export function CRPortalPanel({
     if (!crToken || !crProfile) return;
     setGeofenceBusy(true);
     try {
+      const prefix = newVenueType === 'lab' ? 'CUSTOM-LAB' : 'CUSTOM-ROOM';
+      const generatedId = `${prefix}-${Date.now().toString(36).toUpperCase()}`;
+      const defaultDesc =
+        newVenueType === 'lab'
+          ? `Practical laboratory venue for ${crProfile.branch}`
+          : `Classroom venue for ${crProfile.branch}`;
+
       await upsertCRGeofenceZone(crToken, {
         branch: crProfile.branch,
+        zoneId: generatedId,
         name: newZoneName,
-        desc: newZoneDesc || 'Custom section geofence',
+        desc: newZoneDesc.trim() || defaultDesc,
         lat: newZoneLat.trim() === '' ? null : Number(newZoneLat),
         lng: newZoneLng.trim() === '' ? null : Number(newZoneLng),
-        radius: Number(newZoneRadius) || 40,
+        radius: Number(newZoneRadius) || DEFAULT_GEOFENCE_RADIUS,
       });
       setNewZoneName('');
       setNewZoneDesc('');
       setNewZoneLat('');
       setNewZoneLng('');
-      setNewZoneRadius(40);
+      setNewZoneRadius(DEFAULT_GEOFENCE_RADIUS);
       await refreshCRGeofences();
-      onNotify('New geofence zone created for your section.', 'success');
+      onNotify('New classroom / laboratory GPS zone created for your section.', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to create geofence zone.', 'danger');
     } finally {
@@ -585,8 +686,8 @@ export function CRPortalPanel({
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             Signed in as <strong className="text-[var(--text)]">{crProfile.fullName}</strong> (
             {CR_POSITION_LABELS[crProfile.position]} · {crProfile.branch}). Replace initial password{' '}
-            <span className="font-mono-tabular">{INITIAL_CR_PASSWORD}</span> before accessing section
-            and geofence tools.
+            <span className="font-mono-tabular">{INITIAL_CR_PASSWORD}</span> before entering the CR
+            Section.
           </p>
         </div>
 
@@ -650,7 +751,7 @@ export function CRPortalPanel({
             disabled={changingPass}
             className="ios-btn ios-btn-accent w-full py-2.5 px-4 text-xs font-semibold"
           >
-            {changingPass ? 'Updating Password...' : 'Save Private Password & Enter Portal'}
+            {changingPass ? 'Updating Password...' : 'Save Private Password & Enter CR Section'}
           </button>
         </form>
 
@@ -668,26 +769,189 @@ export function CRPortalPanel({
 
   const filteredStudents = (attendance?.students || []).filter((s) => {
     const q = studentSearch.trim().toLowerCase();
-    if (!q) return true;
-    return s.roll.toLowerCase().includes(q) || s.fullName.toLowerCase().includes(q);
+    const matchesQuery =
+      !q || s.roll.toLowerCase().includes(q) || s.fullName.toLowerCase().includes(q);
+    const matches75 =
+      !attendanceOnlyBelow75 || (s.conductedCredits > 0 && s.percentage < 75);
+    return matchesQuery && matches75;
   });
 
   const sectionZonesList = Object.values(geofenceConfig?.zones || {});
+  const classroomZones = sectionZonesList.filter((z) => !isLabZone(z));
+  const labZones = sectionZonesList.filter((z) => isLabZone(z));
+  const calibratedCount = sectionZonesList.filter((z) => z.lat !== null && z.lng !== null).length;
+
+  const displayedClassroomLabZones =
+    venueFilter === 'classroom'
+      ? classroomZones
+      : venueFilter === 'lab'
+        ? labZones
+        : sectionZonesList;
+
+  const renderZoneEditorCard = (zone: GeofenceZone) => {
+    const isLab = isLabZone(zone);
+    const draft = zoneDrafts[zone.id] || {
+      name: zone.name,
+      desc: zone.desc,
+      lat: zone.lat !== null ? String(zone.lat) : '',
+      lng: zone.lng !== null ? String(zone.lng) : '',
+      radius: zone.radius || DEFAULT_GEOFENCE_RADIUS,
+    };
+    const isCalibrated = zone.lat !== null && zone.lng !== null;
+
+    return (
+      <article key={zone.id} className="ios-card p-5 space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-ink)]">
+              {isLab ? (
+                <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{isLab ? 'Laboratory GPS Zone' : 'Classroom GPS Zone'}</span>
+            </div>
+            <h4 className="text-sm font-bold text-[var(--text)]">{zone.name}</h4>
+            <p className="text-xs text-[var(--muted)]">{zone.desc}</p>
+          </div>
+          <span
+            className={`text-xs font-semibold shrink-0 ${
+              isCalibrated ? 'text-[var(--safe)]' : 'text-[var(--warn)]'
+            }`}
+          >
+            {isCalibrated ? 'Calibrated' : 'Not Calibrated'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label
+              htmlFor={`cr-zone-lat-${zone.id}`}
+              className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+            >
+              Latitude
+            </label>
+            <input
+              id={`cr-zone-lat-${zone.id}`}
+              type="number"
+              step="any"
+              disabled={!canManageGeofence}
+              value={draft.lat}
+              onChange={(e) =>
+                setZoneDrafts((prev) => ({
+                  ...prev,
+                  [zone.id]: { ...draft, lat: e.target.value },
+                }))
+              }
+              placeholder="e.g. 26.73142"
+              className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={`cr-zone-lng-${zone.id}`}
+              className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+            >
+              Longitude
+            </label>
+            <input
+              id={`cr-zone-lng-${zone.id}`}
+              type="number"
+              step="any"
+              disabled={!canManageGeofence}
+              value={draft.lng}
+              onChange={(e) =>
+                setZoneDrafts((prev) => ({
+                  ...prev,
+                  [zone.id]: { ...draft, lng: e.target.value },
+                }))
+              }
+              placeholder="e.g. 83.43318"
+              className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs">
+            <label
+              htmlFor={`cr-zone-rad-${zone.id}`}
+              className="text-[var(--sub)] font-medium"
+            >
+              Permitted Radius
+            </label>
+            <span className="font-semibold font-mono-tabular text-[var(--accent-ink)]">
+              {draft.radius} meters
+            </span>
+          </div>
+          <input
+            id={`cr-zone-rad-${zone.id}`}
+            type="range"
+            min={15}
+            max={250}
+            step={5}
+            disabled={!canManageGeofence}
+            value={draft.radius}
+            onChange={(e) =>
+              setZoneDrafts((prev) => ({
+                ...prev,
+                [zone.id]: { ...draft, radius: Number(e.target.value) },
+              }))
+            }
+            className="w-full accent-[var(--accent)] cursor-pointer"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!canManageGeofence || geofenceBusy}
+            onClick={() => handleCaptureGPSForZone(zone)}
+            className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Use Current GPS</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!canManageGeofence || geofenceBusy}
+            onClick={() => handleSaveZone(zone)}
+            className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+          >
+            <Save className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Save Zone</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!canManageGeofence || geofenceBusy}
+            onClick={() => handleDeleteZone(zone)}
+            className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-2 text-xs font-medium inline-flex items-center gap-1"
+          >
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{zone.isCustom ? 'Delete' : 'Clear'}</span>
+          </button>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="space-y-6">
-      <section aria-label="CR section dashboard header" className="ios-hero-card p-6 sm:p-7 space-y-5">
+      <section aria-label="CR section header" className="ios-hero-card p-6 sm:p-7 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs font-medium text-[var(--on-hero-muted)]">
-              {crProfile.fullName} · Roll {crProfile.roll} · {CR_POSITION_LABELS[crProfile.position]}
+              {crProfile.fullName} · Roll {crProfile.roll} · Assigned Section Only
             </div>
             <h2 className="font-ios-display text-2xl sm:text-3xl text-[var(--on-hero)]">
               <span className="font-bold">{CR_POSITION_LABELS[crProfile.position]}</span>{' '}
               <span className="font-light text-[var(--on-hero-muted)]">{crProfile.branch}</span>
             </h2>
             <p className="text-xs text-[var(--on-hero-muted)]">
-              Full CR Permissions: Section Attendance · Polls · Announcements · Section Geofence
+              Manage polls, notices, section attendance, and classroom/lab GPS geofences ({DEFAULT_GEOFENCE_RADIUS}m default).
             </p>
           </div>
 
@@ -707,7 +971,7 @@ export function CRPortalPanel({
               onClick={() => loadCRWorkspace(crToken, crProfile.branch)}
               className="ios-btn px-3.5 py-2 text-xs font-medium bg-white/15 hover:bg-white/25 text-[var(--on-hero)] inline-flex items-center gap-1.5"
             >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>Refresh</span>
             </button>
             <button
@@ -721,7 +985,7 @@ export function CRPortalPanel({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="ios-glass-tile p-4 space-y-1">
             <div className="text-[11px] text-[var(--on-hero-muted)]">Section Students</div>
             <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
@@ -729,7 +993,19 @@ export function CRPortalPanel({
             </div>
           </div>
           <div className="ios-glass-tile p-4 space-y-1">
-            <div className="text-[11px] text-[var(--on-hero-muted)]">Geofencing Status</div>
+            <div className="text-[11px] text-[var(--on-hero-muted)]">Section Avg</div>
+            <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
+              {attendance ? `${attendance.averagePercentage.toFixed(1)}%` : '—'}
+            </div>
+          </div>
+          <div className="ios-glass-tile p-4 space-y-1">
+            <div className="text-[11px] text-[var(--on-hero-muted)]">Calibrated Zones</div>
+            <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
+              {calibratedCount} / {sectionZonesList.length}
+            </div>
+          </div>
+          <div className="ios-glass-tile p-4 space-y-1">
+            <div className="text-[11px] text-[var(--on-hero-muted)]">Geofence Status</div>
             <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
               {!globalGeofenceEnabled
                 ? 'Paused (Global)'
@@ -738,28 +1014,22 @@ export function CRPortalPanel({
                   : 'Disabled'}
             </div>
           </div>
-          <div className="ios-glass-tile p-4 space-y-1">
-            <div className="text-[11px] text-[var(--on-hero-muted)]">Section Avg Attendance</div>
-            <div className="text-lg font-semibold font-mono-tabular text-[var(--on-hero)]">
-              {attendance ? `${attendance.averagePercentage.toFixed(1)}%` : '—'}
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* Equal-permission sub-tabs */}
-      <div role="tablist" aria-label="CR management tools" className="flex flex-wrap gap-2">
+      {/* Independent CR Section Navigation Tabs */}
+      <div role="tablist" aria-label="CR section modules" className="flex flex-wrap gap-2">
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'attendance'}
-          onClick={() => setSubTab('attendance')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
-            subTab === 'attendance' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          aria-selected={subTab === 'dashboard'}
+          onClick={() => setSubTab('dashboard')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'dashboard' ? 'ios-btn-charcoal' : 'ios-btn-soft'
           }`}
         >
-          <Users className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Section Attendance</span>
+          <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>CR Dashboard</span>
         </button>
 
         <button
@@ -767,25 +1037,38 @@ export function CRPortalPanel({
           role="tab"
           aria-selected={subTab === 'polls'}
           onClick={() => setSubTab('polls')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
             subTab === 'polls' ? 'ios-btn-charcoal' : 'ios-btn-soft'
           }`}
         >
           <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Polls &amp; Results ({polls.length})</span>
+          <span>Create Poll ({polls.length})</span>
         </button>
 
         <button
           type="button"
           role="tab"
-          aria-selected={subTab === 'announcements'}
-          onClick={() => setSubTab('announcements')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
-            subTab === 'announcements' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          aria-selected={subTab === 'notices'}
+          onClick={() => setSubTab('notices')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'notices' ? 'ios-btn-charcoal' : 'ios-btn-soft'
           }`}
         >
           <Megaphone className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Announcements ({announcements.length})</span>
+          <span>Notice Board ({announcements.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'classroom-lab'}
+          onClick={() => setSubTab('classroom-lab')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'classroom-lab' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Classroom &amp; Lab GPS ({sectionZonesList.length})</span>
         </button>
 
         <button
@@ -793,97 +1076,146 @@ export function CRPortalPanel({
           role="tab"
           aria-selected={subTab === 'geofence'}
           onClick={() => setSubTab('geofence')}
-          className={`ios-btn px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 ${
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
             subTab === 'geofence' ? 'ios-btn-charcoal' : 'ios-btn-soft'
           }`}
         >
           <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Geofence ({sectionZonesList.length})</span>
+          <span>GPS Zone Management</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'attendance'}
+          onClick={() => setSubTab('attendance')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'attendance' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Students &amp; Attendance</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'corrections'}
+          onClick={() => setSubTab('corrections')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'corrections' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <ClipboardEdit className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Correction Requests ({correctionRequests.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'timetable'}
+          onClick={() => setSubTab('timetable')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'timetable' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Timetable</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'security'}
+          onClick={() => setSubTab('security')}
+          className={`ios-btn px-3.5 py-2 text-xs font-semibold inline-flex items-center gap-1.5 ${
+            subTab === 'security' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+          }`}
+        >
+          <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Password</span>
         </button>
       </div>
 
-      {subTab === 'attendance' && (
-        <section aria-label="Section-wise attendance" className="ios-card p-6 sm:p-7 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-                {crProfile.branch} Attendance Ledger
-              </h3>
-              <p className="text-xs text-[var(--muted)]">
-                Synced student records: {attendance?.syncedStudentsCount ?? 0} of{' '}
-                {attendance?.totalStudentsInSection ?? 0}
+      {/* 1. CR DASHBOARD */}
+      {subTab === 'dashboard' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <article className="ios-card p-5 space-y-2">
+              <div className="text-xs font-medium text-[var(--muted)]">Classroom &amp; Lab Coverage</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--text)]">
+                {classroomZones.length} Rooms · {labZones.length} Labs
+              </div>
+              <p className="text-xs text-[var(--sub)]">
+                {calibratedCount} of {sectionZonesList.length} GPS zones have coordinates saved (default {DEFAULT_GEOFENCE_RADIUS}m radius).
               </p>
-            </div>
-            <div className="w-full sm:w-64">
-              <label htmlFor="cr-attendance-search" className="sr-only">
-                Filter students by name or roll number
-              </label>
-              <input
-                id="cr-attendance-search"
-                type="text"
-                value={studentSearch}
-                onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Search roll or name..."
-                className="ios-input w-full px-3.5 py-2 text-xs"
-              />
-            </div>
+              <button
+                type="button"
+                onClick={() => setSubTab('classroom-lab')}
+                className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-semibold mt-1"
+              >
+                Manage Classroom &amp; Lab GPS
+              </button>
+            </article>
+
+            <article className="ios-card p-5 space-y-2">
+              <div className="text-xs font-medium text-[var(--muted)]">Section Engagement</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--text)]">
+                {polls.length} Polls · {announcements.length} Notices
+              </div>
+              <p className="text-xs text-[var(--sub)]">
+                Publish instant polls and notices directly to students in {crProfile.branch}.
+              </p>
+              <div className="flex flex-wrap gap-2 mt-1">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('polls')}
+                  className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-semibold"
+                >
+                  Create Poll
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('notices')}
+                  className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-semibold"
+                >
+                  Notice Board
+                </button>
+              </div>
+            </article>
+
+            <article className="ios-card p-5 space-y-2">
+              <div className="text-xs font-medium text-[var(--muted)]">Section Attendance</div>
+              <div className="text-2xl font-bold font-mono-tabular text-[var(--text)]">
+                {attendance?.syncedStudentsCount ?? 0} / {attendance?.totalStudentsInSection ?? 0} Synced
+              </div>
+              <p className="text-xs text-[var(--sub)]">
+                Scoped exclusively to {crProfile.branch}. Cross-section data remains private.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSubTab('attendance')}
+                className="ios-btn ios-btn-charcoal px-3 py-1.5 text-xs font-semibold mt-1"
+              >
+                Open Attendance Monitor
+              </button>
+            </article>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
-                  <th className="py-2.5 pr-4">Roll No</th>
-                  <th className="py-2.5 px-3">Student</th>
-                  <th className="py-2.5 px-3">Batch</th>
-                  <th className="py-2.5 px-3">Credits</th>
-                  <th className="py-2.5 pl-3 text-right">Attendance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--hairline)]">
-                {loadingData && !attendance ? (
-                  <tr>
-                    <td colSpan={5} className="py-6 text-center text-[var(--muted)]">
-                      Loading section attendance...
-                    </td>
-                  </tr>
-                ) : filteredStudents.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="py-6 text-center text-[var(--muted)]">
-                      No matching students in {crProfile.branch}.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredStudents.map((row) => (
-                    <tr key={row.roll} className="hover:bg-[var(--well)]/40 transition-colors">
-                      <td className="py-2.5 pr-4 font-mono-tabular text-[var(--sub)]">
-                        {row.roll}
-                      </td>
-                      <td className="py-2.5 px-3 font-medium text-[var(--text)]">{row.fullName}</td>
-                      <td className="py-2.5 px-3 text-[var(--muted)]">{row.batch}</td>
-                      <td className="py-2.5 px-3 font-mono-tabular text-[var(--sub)]">
-                        {row.attendedCredits} / {row.conductedCredits}
-                      </td>
-                      <td
-                        className={`py-2.5 pl-3 text-right font-mono-tabular font-semibold ${
-                          row.lastSyncedAt === null
-                            ? 'text-[var(--muted)]'
-                            : row.percentage >= 75
-                              ? 'text-[var(--safe)]'
-                              : 'text-[var(--danger)]'
-                        }`}
-                      >
-                        {row.lastSyncedAt ? `${row.percentage.toFixed(1)}%` : 'Not synced'}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+          <section className="ios-card p-6 space-y-3">
+            <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+              Role Authority &amp; Permissions ({CR_POSITION_LABELS[crProfile.position]})
+            </h3>
+            <p className="text-xs text-[var(--sub)] leading-relaxed">
+              Authenticated CR permissions apply strictly to <strong>{crProfile.branch}</strong>. Main CR,
+              Co-CR, and Girl CR share equal operational permissions for section attendance monitoring,
+              polls, notice board posts, and classroom/laboratory geofencing (unless restricted by Admin).
+            </p>
+          </section>
+        </div>
       )}
 
+      {/* 2. CREATE POLL */}
       {subTab === 'polls' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <section aria-label="Create section poll" className="ios-card p-6 lg:col-span-5 space-y-4">
@@ -958,6 +1290,27 @@ export function CRPortalPanel({
                 ))}
               </div>
 
+              <div>
+                <label
+                  htmlFor="cr-poll-visibility"
+                  className="block text-xs font-medium text-[var(--sub)] mb-1.5"
+                >
+                  Result Visibility
+                </label>
+                <select
+                  id="cr-poll-visibility"
+                  value={pollResultsVisibility}
+                  onChange={(e) => setPollResultsVisibility(e.target.value as PollResultsVisibility)}
+                  className="ios-input w-full px-3.5 py-2 text-xs"
+                >
+                  {POLL_RESULTS_VISIBILITY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <button
                 type="submit"
                 disabled={creatingPoll}
@@ -990,7 +1343,7 @@ export function CRPortalPanel({
                           {poll.question}
                         </div>
                         <div className="text-[11px] text-[var(--muted)]">
-                          By {poll.createdByName} ({CR_POSITION_LABELS[poll.createdByPosition]}) ·{' '}
+                          By {poll.createdByName} ({getAuthorPositionLabel(poll.createdByPosition)}) ·{' '}
                           {poll.totalVotes} vote(s) · {poll.closed ? 'Closed' : 'Open'}
                         </div>
                       </div>
@@ -1053,15 +1406,16 @@ export function CRPortalPanel({
         </div>
       )}
 
-      {subTab === 'announcements' && (
+      {/* 3. NOTICE BOARD */}
+      {subTab === 'notices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <section
-            aria-label="Send section announcement"
+            aria-label="Post section notice"
             className="ios-card p-6 lg:col-span-5 space-y-4"
           >
             <div>
               <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-                Send Announcement
+                Post Section Notice
               </h3>
               <p className="text-xs text-[var(--muted)]">
                 Broadcast a notice to all students in {crProfile.branch}.
@@ -1074,7 +1428,7 @@ export function CRPortalPanel({
                   htmlFor="cr-ann-title"
                   className="block text-xs font-medium text-[var(--sub)] mb-1.5"
                 >
-                  Title
+                  Notice Title
                 </label>
                 <input
                   id="cr-ann-title"
@@ -1102,10 +1456,16 @@ export function CRPortalPanel({
                   maxLength={2000}
                   value={annMessage}
                   onChange={(e) => setAnnMessage(e.target.value)}
-                  placeholder="Write your announcement for the section..."
+                  placeholder="Write your notice for the section..."
                   className="ios-input w-full px-3.5 py-2.5 text-xs resize-y"
                 />
               </div>
+
+              <AttachmentFieldsEditor
+                idPrefix="cr-ann"
+                attachments={annAttachments}
+                onChange={setAnnAttachments}
+              />
 
               <button
                 type="submit"
@@ -1113,58 +1473,292 @@ export function CRPortalPanel({
                 className="ios-btn ios-btn-charcoal w-full py-2.5 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{sendingAnn ? 'Sending...' : 'Send Announcement'}</span>
+                <span>{sendingAnn ? 'Posting...' : 'Post Notice'}</span>
               </button>
             </form>
           </section>
 
           <section
-            aria-label="Section announcement history"
+            aria-label="Notice Board feed"
             className="ios-card p-6 lg:col-span-7 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-                Sent Announcements
+                Notice Board
               </h3>
               <span className="text-xs text-[var(--muted)]">{announcements.length} total</span>
             </div>
 
             {announcements.length === 0 ? (
               <p className="text-xs text-[var(--muted)] py-6 text-center">
-                No announcements sent for {crProfile.branch} yet.
+                No notices posted for {crProfile.branch} yet.
               </p>
             ) : (
               <div className="space-y-3">
-                {announcements.map((ann) => (
-                  <article key={ann.id} className="ios-well p-4 space-y-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h4 className="text-sm font-semibold text-[var(--text)]">{ann.title}</h4>
-                        <div className="text-[11px] text-[var(--muted)]">
-                          By {ann.createdByName} ({CR_POSITION_LABELS[ann.createdByPosition]}) ·{' '}
-                          {new Date(ann.createdAt).toLocaleString()}
+                {announcements.map((ann) => {
+                  const isCampusWide = ann.branch === 'ALL SECTIONS';
+                  return (
+                    <article key={ann.id} className="ios-well p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-semibold text-[var(--text)]">{ann.title}</h4>
+                          <div className="text-[11px] text-[var(--muted)]">
+                            By {ann.createdByName} ({getAuthorPositionLabel(ann.createdByPosition)})
+                            {isCampusWide ? ' · All Sections' : ''} ·{' '}
+                            {new Date(ann.createdAt).toLocaleString()}
+                          </div>
                         </div>
+                        {!isCampusWide && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAnnouncement(ann.id)}
+                            aria-label={`Delete notice ${ann.title}`}
+                            className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] p-1.5"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAnnouncement(ann.id)}
-                        aria-label={`Delete announcement ${ann.title}`}
-                        className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] p-1.5"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <p className="text-xs text-[var(--sub)] whitespace-pre-wrap leading-relaxed">
-                      {ann.message}
-                    </p>
-                  </article>
-                ))}
+                      <p className="text-xs text-[var(--sub)] whitespace-pre-wrap leading-relaxed">
+                        {ann.message}
+                      </p>
+                      {Array.isArray(ann.attachments) && ann.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {ann.attachments
+                            .filter((att) => /^https?:\/\//i.test(att.url))
+                            .map((att) => (
+                              <a
+                                key={att.id}
+                                href={att.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--accent-ink)] bg-[var(--well)] px-2.5 py-1 rounded-lg border border-[var(--border)] hover:underline"
+                              >
+                                <Paperclip className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate max-w-[200px]">{att.name}</span>
+                                {att.type && (
+                                  <span className="text-[10px] text-[var(--muted)]">{att.type}</span>
+                                )}
+                              </a>
+                            ))}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
         </div>
       )}
 
+      {/* 4. CLASSROOM AND LABORATORY GPS MANAGEMENT */}
+      {subTab === 'classroom-lab' && (
+        <div className="space-y-5">
+          {!canManageGeofence && (
+            <div
+              role="alert"
+              className="ios-card p-4 flex items-center gap-3 text-xs border border-[var(--danger)]/30 bg-[var(--danger-bg)] text-[var(--danger)]"
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Your geofence management permission has been revoked by Admin. Settings are read-only.
+              </span>
+            </div>
+          )}
+
+          <section className="ios-card p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Classroom &amp; Laboratory GPS Management ({crProfile.branch})
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Configure lecture hall and practical lab GPS coordinates with {DEFAULT_GEOFENCE_RADIUS}m default geofence radius.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['all', 'classroom', 'lab'] as const).map((filterKey) => (
+                  <button
+                    key={filterKey}
+                    type="button"
+                    onClick={() => setVenueFilter(filterKey)}
+                    className={`ios-btn px-3 py-1.5 text-xs font-medium ${
+                      venueFilter === filterKey ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                    }`}
+                  >
+                    {filterKey === 'all'
+                      ? `All Venues (${sectionZonesList.length})`
+                      : filterKey === 'classroom'
+                        ? `Classrooms (${classroomZones.length})`
+                        : `Laboratories (${labZones.length})`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-4">
+              {displayedClassroomLabZones.length === 0 ? (
+                <div className="ios-card p-6 md:col-span-2 text-xs text-[var(--muted)] text-center">
+                  No venues match this filter yet.
+                </div>
+              ) : (
+                displayedClassroomLabZones.map(renderZoneEditorCard)
+              )}
+            </div>
+
+            <section
+              aria-label="Add classroom or lab GPS zone"
+              className="ios-card p-6 lg:col-span-4 space-y-4"
+            >
+              <div>
+                <h4 className="font-ios-display text-base font-bold text-[var(--text)]">
+                  Add Classroom or Lab GPS
+                </h4>
+                <p className="text-xs text-[var(--muted)]">
+                  Default permitted radius: {DEFAULT_GEOFENCE_RADIUS}m.
+                </p>
+              </div>
+
+              <form onSubmit={handleCreateCustomZone} className="space-y-3">
+                <div>
+                  <span className="block text-[11px] font-medium text-[var(--sub)] mb-1">
+                    Venue Type
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={!canManageGeofence}
+                      onClick={() => setNewVenueType('classroom')}
+                      className={`ios-btn py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
+                        newVenueType === 'classroom' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                      }`}
+                    >
+                      <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Classroom</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canManageGeofence}
+                      onClick={() => setNewVenueType('lab')}
+                      className={`ios-btn py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
+                        newVenueType === 'lab' ? 'ios-btn-charcoal' : 'ios-btn-soft'
+                      }`}
+                    >
+                      <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Laboratory</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="cr-venue-name"
+                    className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                  >
+                    {newVenueType === 'lab' ? 'Laboratory Name' : 'Classroom Name'}
+                  </label>
+                  <input
+                    id="cr-venue-name"
+                    type="text"
+                    required
+                    disabled={!canManageGeofence}
+                    value={newZoneName}
+                    onChange={(e) => setNewZoneName(e.target.value)}
+                    placeholder={newVenueType === 'lab' ? 'e.g. Fluid Mechanics Lab' : 'e.g. TL-205'}
+                    className="ios-input w-full px-3 py-2 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="cr-venue-desc"
+                    className="block text-[11px] font-medium text-[var(--sub)] mb-1"
+                  >
+                    Details
+                  </label>
+                  <input
+                    id="cr-venue-desc"
+                    type="text"
+                    disabled={!canManageGeofence}
+                    value={newZoneDesc}
+                    onChange={(e) => setNewZoneDesc(e.target.value)}
+                    placeholder="Building / Block floor"
+                    className="ios-input w-full px-3 py-2 text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    type="number"
+                    step="any"
+                    disabled={!canManageGeofence}
+                    aria-label="New venue latitude"
+                    value={newZoneLat}
+                    onChange={(e) => setNewZoneLat(e.target.value)}
+                    placeholder="Latitude"
+                    className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    disabled={!canManageGeofence}
+                    aria-label="New venue longitude"
+                    value={newZoneLng}
+                    onChange={(e) => setNewZoneLng(e.target.value)}
+                    placeholder="Longitude"
+                    className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-[var(--sub)]">Radius</span>
+                    <span className="font-mono-tabular font-semibold text-[var(--accent-ink)]">
+                      {newZoneRadius}m
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={250}
+                    step={5}
+                    disabled={!canManageGeofence}
+                    value={newZoneRadius}
+                    onChange={(e) => setNewZoneRadius(Number(e.target.value))}
+                    className="w-full accent-[var(--accent)] cursor-pointer"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!canManageGeofence || geofenceBusy}
+                    onClick={handleFillNewZoneGPS}
+                    className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1"
+                  >
+                    <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Use GPS</span>
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={!canManageGeofence || geofenceBusy}
+                    className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Add {newVenueType === 'lab' ? 'Lab' : 'Classroom'}</span>
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* 5. GPS ZONE MANAGEMENT */}
       {subTab === 'geofence' && (
         <div className="space-y-5">
           {!canManageGeofence && (
@@ -1193,16 +1787,14 @@ export function CRPortalPanel({
             </div>
           )}
 
-          {/* Section Geofence Controls Header */}
           <section aria-label="Section geofence controls" className="ios-card p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-                  {crProfile.branch} Geofence Controls
+                  {crProfile.branch} GPS Zone Controls
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  All CRs ({CR_POSITION_LABELS.MAIN_CR}, {CR_POSITION_LABELS.CO_CR},{' '}
-                  {CR_POSITION_LABELS.GIRL_CR}) share equal geofence permissions for this section.
+                  Main CR, Co-CR, and Girl CR share equal geofence controls for this section.
                 </p>
               </div>
 
@@ -1236,154 +1828,14 @@ export function CRPortalPanel({
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Existing Zones */}
             <section
               aria-label="Section geofence zones"
               className="lg:col-span-7 grid grid-cols-1 gap-4"
             >
-              {sectionZonesList.map((zone) => {
-                const draft = zoneDrafts[zone.id] || {
-                  name: zone.name,
-                  desc: zone.desc,
-                  lat: zone.lat !== null ? String(zone.lat) : '',
-                  lng: zone.lng !== null ? String(zone.lng) : '',
-                  radius: zone.radius,
-                };
-                return (
-                  <article key={zone.id} className="ios-card p-5 space-y-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h4 className="text-sm font-bold text-[var(--text)]">{zone.name}</h4>
-                        <p className="text-xs text-[var(--muted)]">{zone.desc}</p>
-                      </div>
-                      <span
-                        className={`text-xs font-semibold ${
-                          zone.lat !== null && zone.lng !== null
-                            ? 'text-[var(--safe)]'
-                            : 'text-[var(--warn)]'
-                        }`}
-                      >
-                        {zone.lat !== null && zone.lng !== null ? 'Calibrated' : 'Not Calibrated'}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label
-                          htmlFor={`cr-zone-lat-${zone.id}`}
-                          className="block text-[11px] font-medium text-[var(--sub)] mb-1"
-                        >
-                          Latitude
-                        </label>
-                        <input
-                          id={`cr-zone-lat-${zone.id}`}
-                          type="number"
-                          step="any"
-                          disabled={!canManageGeofence}
-                          value={draft.lat}
-                          onChange={(e) =>
-                            setZoneDrafts((prev) => ({
-                              ...prev,
-                              [zone.id]: { ...draft, lat: e.target.value },
-                            }))
-                          }
-                          placeholder="e.g. 26.73142"
-                          className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={`cr-zone-lng-${zone.id}`}
-                          className="block text-[11px] font-medium text-[var(--sub)] mb-1"
-                        >
-                          Longitude
-                        </label>
-                        <input
-                          id={`cr-zone-lng-${zone.id}`}
-                          type="number"
-                          step="any"
-                          disabled={!canManageGeofence}
-                          value={draft.lng}
-                          onChange={(e) =>
-                            setZoneDrafts((prev) => ({
-                              ...prev,
-                              [zone.id]: { ...draft, lng: e.target.value },
-                            }))
-                          }
-                          placeholder="e.g. 83.43318"
-                          className="ios-input w-full px-3 py-2 text-xs font-mono-tabular"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs">
-                        <label
-                          htmlFor={`cr-zone-rad-${zone.id}`}
-                          className="text-[var(--sub)] font-medium"
-                        >
-                          Permitted Radius
-                        </label>
-                        <span className="font-semibold font-mono-tabular text-[var(--accent-ink)]">
-                          {draft.radius} meters
-                        </span>
-                      </div>
-                      <input
-                        id={`cr-zone-rad-${zone.id}`}
-                        type="range"
-                        min={15}
-                        max={250}
-                        step={5}
-                        disabled={!canManageGeofence}
-                        value={draft.radius}
-                        onChange={(e) =>
-                          setZoneDrafts((prev) => ({
-                            ...prev,
-                            [zone.id]: { ...draft, radius: Number(e.target.value) },
-                          }))
-                        }
-                        className="w-full accent-[var(--accent)] cursor-pointer"
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={!canManageGeofence || geofenceBusy}
-                        onClick={() => handleCaptureGPSForZone(zone)}
-                        className="ios-btn ios-btn-soft px-3 py-2 text-xs font-medium inline-flex items-center gap-1.5"
-                      >
-                        <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Use Current GPS</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!canManageGeofence || geofenceBusy}
-                        onClick={() => handleSaveZone(zone)}
-                        className="ios-btn ios-btn-charcoal flex-1 py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                      >
-                        <Save className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Save Zone</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={!canManageGeofence || geofenceBusy}
-                        onClick={() => handleDeleteZone(zone)}
-                        className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-2 text-xs font-medium inline-flex items-center gap-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{zone.isCustom ? 'Delete' : 'Clear'}</span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+              {sectionZonesList.map(renderZoneEditorCard)}
             </section>
 
-            {/* Right column: Add Zone + History */}
+            {/* Right column: Add Zone + Change History */}
             <div className="lg:col-span-5 space-y-5">
               <section aria-label="Create custom geofence zone" className="ios-card p-6 space-y-4">
                 <div>
@@ -1391,7 +1843,7 @@ export function CRPortalPanel({
                     Add Section Geofence Zone
                   </h4>
                   <p className="text-xs text-[var(--muted)]">
-                    Create an additional classroom or lab geofence for {crProfile.branch}.
+                    Default radius {DEFAULT_GEOFENCE_RADIUS}m · Scoped to {crProfile.branch}.
                   </p>
                 </div>
 
@@ -1498,13 +1950,12 @@ export function CRPortalPanel({
                 </form>
               </section>
 
-              {/* Section Geofence Change History */}
               <section aria-label="Section geofence change history" className="ios-card p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <History className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
                     <h4 className="font-ios-display text-base font-bold text-[var(--text)]">
-                      Geofence Change History
+                      Geofence Audit History
                     </h4>
                   </div>
                   <span className="text-xs text-[var(--muted)]">{geofenceLogs.length} events</span>
@@ -1540,6 +1991,145 @@ export function CRPortalPanel({
             </div>
           </div>
         </div>
+      )}
+
+      {/* 6. ATTENDANCE MONITORING */}
+      {subTab === 'attendance' && (
+        <section aria-label="Section-wise attendance monitoring" className="ios-card p-6 sm:p-7 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                {crProfile.branch} Attendance Monitoring
+              </h3>
+              <p className="text-xs text-[var(--muted)]">
+                Synced student records: {attendance?.syncedStudentsCount ?? 0} of{' '}
+                {attendance?.totalStudentsInSection ?? 0}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--sub)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={attendanceOnlyBelow75}
+                  onChange={(e) => setAttendanceOnlyBelow75(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                <span>Below 75% only</span>
+              </label>
+              <div className="w-full sm:w-64">
+                <label htmlFor="cr-attendance-search" className="sr-only">
+                  Filter students by name or roll number
+                </label>
+                <input
+                  id="cr-attendance-search"
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Search roll or name..."
+                  className="ios-input w-full px-3.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[var(--hairline)] text-[11px] font-medium text-[var(--muted)]">
+                  <th className="py-2.5 pr-4">Roll No</th>
+                  <th className="py-2.5 px-3">Student</th>
+                  <th className="py-2.5 px-3">Batch</th>
+                  <th className="py-2.5 px-3">Credits</th>
+                  <th className="py-2.5 pl-3 text-right">Attendance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--hairline)]">
+                {loadingData && !attendance ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-[var(--muted)]">
+                      Loading section attendance...
+                    </td>
+                  </tr>
+                ) : filteredStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-[var(--muted)]">
+                      No matching students in {crProfile.branch}.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStudents.map((row) => (
+                    <tr key={row.roll} className="hover:bg-[var(--well)]/40 transition-colors">
+                      <td className="py-2.5 pr-4 font-mono-tabular text-[var(--sub)]">
+                        {row.roll}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-[var(--text)]">{row.fullName}</td>
+                      <td className="py-2.5 px-3 text-[var(--muted)]">{row.batch}</td>
+                      <td className="py-2.5 px-3 font-mono-tabular text-[var(--sub)]">
+                        {row.attendedCredits} / {row.conductedCredits}
+                      </td>
+                      <td
+                        className={`py-2.5 pl-3 text-right font-mono-tabular font-semibold ${
+                          row.lastSyncedAt === null
+                            ? 'text-[var(--muted)]'
+                            : row.percentage >= 75
+                              ? 'text-[var(--safe)]'
+                              : 'text-[var(--danger)]'
+                        }`}
+                      >
+                        {row.lastSyncedAt ? `${row.percentage.toFixed(1)}%` : 'Not synced'}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {subTab === 'corrections' && crToken && (
+        <CorrectionRequestsPanel
+          mode="cr"
+          branch={crProfile.branch}
+          students={attendance?.students || []}
+          requests={correctionRequests}
+          loading={loadingData}
+          onRefresh={() => void loadCRWorkspace(crToken, crProfile.branch)}
+          onSubmitRequest={async (payload) => {
+            const res = await createCRCorrectionRequest(crToken, payload);
+            setCorrectionRequests((prev) => [res.request, ...prev]);
+          }}
+          onNotify={onNotify}
+        />
+      )}
+
+      {subTab === 'timetable' && (
+        <TimetableViewer
+          timetable={sectionTimetable}
+          defaultBatch={crProfile.batch}
+          loading={loadingData && !sectionTimetable}
+          heading={`${crProfile.branch} Timetable`}
+        />
+      )}
+
+      {subTab === 'security' && crToken && (
+        <StudentSecurityCard
+          title="Change CR Password"
+          subtitle="Assigned CR credentials apply only to your authorized section."
+          profile={{
+            roll: crProfile.roll,
+            fullName: crProfile.fullName,
+            branch: crProfile.branch,
+            batch: crProfile.batch,
+            gender: crProfile.gender,
+            roleLabel: CR_POSITION_LABELS[crProfile.position],
+          }}
+          onSubmitPasswordChange={async (payload) => {
+            const res = await changeCRPassword(crToken, payload);
+            setCrProfile(res.crProfile);
+          }}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

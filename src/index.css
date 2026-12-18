@@ -135,6 +135,244 @@
     4px 5px 12px var(--neu-dark);
 }
 
+/* ==================== ROLE-SCOPED PANEL THEMES ==================== */
+
+/* Admin Panel: Professional Blue Theme */
+.role-theme-admin {
+  --canvas: #eef3fa;
+  --surface: #f7faff;
+  --surface-alt: #e8f0fc;
+  --well: #e2ebf8;
+  --hairline: rgba(23, 55, 110, 0.11);
+  --hairline-strong: rgba(23, 55, 110, 0.2);
+
+  --neu-light: rgba(255, 255, 255, 0.94);
+  --neu-dark: rgba(23, 55, 110, 0.12);
+  --neu-inset-light: rgba(255, 255, 255, 0.9);
+  --neu-inset-dark: rgba(23, 55, 110, 0.14);
+
+  --hero-start: #1d4ed8;
+  --hero-end: #1e3a8a;
+  --hero-shadow:
+    -6px -6px 18px rgba(255, 255, 255, 0.8),
+    12px 14px 28px rgba(30, 58, 138, 0.28),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.2);
+  --on-hero: #f8fbff;
+  --on-hero-muted: rgba(248, 251, 255, 0.82);
+  --hero-fill: #60a5fa;
+  --hero-bar: #172554;
+  --hero-bar-text: #f8fbff;
+
+  --charcoal: #1d4ed8;
+  --charcoal-hover: #1e40af;
+  --on-charcoal: #ffffff;
+
+  --text: #0f1f3d;
+  --sub: #2d4368;
+  --muted: #52688c;
+
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --on-accent: #ffffff;
+  --accent-ink: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.18);
+}
+
+.dark .role-theme-admin,
+[data-theme="dark"] .role-theme-admin {
+  --canvas: #081224;
+  --surface: #0e1b33;
+  --surface-alt: #142544;
+  --well: #0b162b;
+  --hairline: rgba(147, 197, 253, 0.14);
+  --hairline-strong: rgba(147, 197, 253, 0.26);
+
+  --neu-light: rgba(59, 130, 246, 0.12);
+  --neu-dark: rgba(2, 6, 18, 0.82);
+  --neu-inset-light: rgba(59, 130, 246, 0.1);
+  --neu-inset-dark: rgba(2, 6, 18, 0.86);
+
+  --hero-start: #1e40af;
+  --hero-end: #172554;
+  --on-hero: #eff6ff;
+  --on-hero-muted: rgba(239, 246, 255, 0.78);
+  --hero-fill: #60a5fa;
+
+  --charcoal: #3b82f6;
+  --charcoal-hover: #60a5fa;
+  --on-charcoal: #071021;
+
+  --text: #ebf3ff;
+  --sub: #bfd4f6;
+  --muted: #8ea9d4;
+
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --on-accent: #071021;
+  --accent-ink: #93c5fd;
+  --accent-soft: rgba(96, 165, 250, 0.2);
+}
+
+/* CR Panel: Forest / Emerald Green Theme */
+.role-theme-cr {
+  --canvas: #eef6f1;
+  --surface: #f7fbf8;
+  --surface-alt: #e4f2ea;
+  --well: #dcece3;
+  --hairline: rgba(16, 79, 51, 0.12);
+  --hairline-strong: rgba(16, 79, 51, 0.22);
+
+  --neu-light: rgba(255, 255, 255, 0.94);
+  --neu-dark: rgba(16, 79, 51, 0.12);
+  --neu-inset-light: rgba(255, 255, 255, 0.9);
+  --neu-inset-dark: rgba(16, 79, 51, 0.14);
+
+  --hero-start: #15803d;
+  --hero-end: #14532d;
+  --hero-shadow:
+    -6px -6px 18px rgba(255, 255, 255, 0.8),
+    12px 14px 28px rgba(20, 83, 45, 0.28),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.18);
+  --on-hero: #f4fbf6;
+  --on-hero-muted: rgba(244, 251, 246, 0.82);
+  --hero-fill: #4ade80;
+  --hero-bar: #052e16;
+  --hero-bar-text: #f4fbf6;
+
+  --charcoal: #15803d;
+  --charcoal-hover: #166534;
+  --on-charcoal: #ffffff;
+
+  --text: #0f291c;
+  --sub: #26523b;
+  --muted: #4b7560;
+
+  --accent: #16a34a;
+  --accent-hover: #15803d;
+  --on-accent: #ffffff;
+  --accent-ink: #15803d;
+  --accent-soft: rgba(22, 163, 74, 0.18);
+}
+
+.dark .role-theme-cr,
+[data-theme="dark"] .role-theme-cr {
+  --canvas: #071912;
+  --surface: #0d241b;
+  --surface-alt: #133126;
+  --well: #0a1e16;
+  --hairline: rgba(110, 231, 183, 0.14);
+  --hairline-strong: rgba(110, 231, 183, 0.26);
+
+  --neu-light: rgba(52, 211, 153, 0.1);
+  --neu-dark: rgba(2, 10, 6, 0.82);
+  --neu-inset-light: rgba(52, 211, 153, 0.09);
+  --neu-inset-dark: rgba(2, 10, 6, 0.86);
+
+  --hero-start: #166534;
+  --hero-end: #064e3b;
+  --on-hero: #ecfdf5;
+  --on-hero-muted: rgba(236, 253, 245, 0.78);
+  --hero-fill: #4ade80;
+
+  --charcoal: #34d399;
+  --charcoal-hover: #6ee7b7;
+  --on-charcoal: #052016;
+
+  --text: #e8f8f0;
+  --sub: #b7dfd0;
+  --muted: #84b5a2;
+
+  --accent: #34d399;
+  --accent-hover: #6ee7b7;
+  --on-accent: #052016;
+  --accent-ink: #6ee7b7;
+  --accent-soft: rgba(52, 211, 153, 0.2);
+}
+
+/* Student Panel: Calm Neutral Slate Theme */
+.role-theme-student {
+  --canvas: #f4f5f7;
+  --surface: #ffffff;
+  --surface-alt: #eef0f4;
+  --well: #e9ecf1;
+  --hairline: rgba(31, 41, 55, 0.1);
+  --hairline-strong: rgba(31, 41, 55, 0.18);
+
+  --neu-light: rgba(255, 255, 255, 0.95);
+  --neu-dark: rgba(15, 23, 42, 0.09);
+  --neu-inset-light: rgba(255, 255, 255, 0.9);
+  --neu-inset-dark: rgba(15, 23, 42, 0.1);
+
+  --hero-start: #1f2937;
+  --hero-end: #111827;
+  --hero-shadow:
+    -6px -6px 18px rgba(255, 255, 255, 0.85),
+    10px 12px 26px rgba(17, 24, 39, 0.22),
+    inset 1px 1px 1px rgba(255, 255, 255, 0.12);
+  --on-hero: #f9fafb;
+  --on-hero-muted: rgba(249, 250, 251, 0.78);
+  --hero-fill: #e5e7eb;
+  --hero-bar: #0f172a;
+  --hero-bar-text: #f9fafb;
+
+  --charcoal: #1f2937;
+  --charcoal-hover: #111827;
+  --on-charcoal: #ffffff;
+
+  --text: #111827;
+  --sub: #374151;
+  --muted: #5b6472;
+
+  --accent: #374151;
+  --accent-hover: #1f2937;
+  --on-accent: #ffffff;
+  --accent-ink: #1f2937;
+  --accent-soft: rgba(55, 65, 81, 0.14);
+}
+
+.dark .role-theme-student,
+[data-theme="dark"] .role-theme-student {
+  --canvas: #0f1115;
+  --surface: #161920;
+  --surface-alt: #1d212b;
+  --well: #12151b;
+  --hairline: rgba(226, 232, 240, 0.11);
+  --hairline-strong: rgba(226, 232, 240, 0.2);
+
+  --neu-light: rgba(255, 255, 255, 0.04);
+  --neu-dark: rgba(0, 0, 0, 0.65);
+  --neu-inset-light: rgba(255, 255, 255, 0.03);
+  --neu-inset-dark: rgba(0, 0, 0, 0.75);
+
+  --hero-start: #272d3a;
+  --hero-end: #1a1f28;
+  --on-hero: #f3f4f6;
+  --on-hero-muted: rgba(243, 244, 246, 0.74);
+  --hero-fill: #d1d5db;
+
+  --charcoal: #e5e7eb;
+  --charcoal-hover: #f9fafb;
+  --on-charcoal: #111827;
+
+  --text: #f3f4f6;
+  --sub: #d1d5db;
+  --muted: #9ca3af;
+
+  --accent: #cbd5e1;
+  --accent-hover: #e2e8f0;
+  --on-accent: #0f172a;
+  --accent-ink: #e2e8f0;
+  --accent-soft: rgba(203, 213, 225, 0.16);
+}
+
+.role-theme-admin,
+.role-theme-cr,
+.role-theme-student {
+  background-color: var(--canvas);
+  color: var(--text);
+}
+
+
 @layer base {
   * {
     -webkit-tap-highlight-color: transparent;

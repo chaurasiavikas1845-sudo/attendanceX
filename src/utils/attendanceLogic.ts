@@ -217,7 +217,7 @@ export function buildBranchZones(
 
     zoneDefinitions.forEach((def) => {
       if (!zones[def.id]) {
-        zones[def.id] = { ...def, lat: null, lng: null, radius: 40 };
+        zones[def.id] = { ...def, lat: null, lng: null, radius: 60 };
       } else {
         zones[def.id] = { ...zones[def.id], name: def.name, desc: def.desc };
       }

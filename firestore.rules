@@ -35,6 +35,27 @@ service cloud.firestore {
       );
     }
 
+    function isActiveSectionCRMemberForBranch(branchId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/crRosters/$(branchId)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId == branchId &&
+        (
+          (
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.mainCrRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.mainCrActive == true
+          ) ||
+          (
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.coCrRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.coCrActive == true
+          ) ||
+          (
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.girlCrRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            get(/databases/$(database)/documents/crRosters/$(branchId)).data.girlCrActive == true
+          )
+        );
+    }
+
     function isActiveSectionCRForBranch(branchId) {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -92,9 +113,10 @@ service cloud.firestore {
         data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
         isValidId(data.ownerUid) &&
         data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
-        data.attendedCredits is number && data.attendedCredits >= 0 &&
-        data.conductedCredits is number && data.conductedCredits >= 0 &&
-        data.logsCount is number && data.logsCount >= 0 &&
+        data.attendedCredits is number && data.attendedCredits >= 0 && data.attendedCredits <= 2000 &&
+        data.conductedCredits is number && data.conductedCredits >= 0 && data.conductedCredits <= 2000 &&
+        data.attendedCredits <= data.conductedCredits &&
+        data.logsCount is number && data.logsCount >= 0 && data.logsCount <= 5000 &&
         data.updatedAt is timestamp;
     }
 
@@ -161,6 +183,51 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidSectionPoll(data) {
+      return data.keys().hasAll(['pollId', 'branchId', 'branch', 'question', 'options', 'createdByUid', 'createdByRole', 'closed', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['pollId', 'branchId', 'branch', 'question', 'options', 'createdByUid', 'createdByRole', 'closed', 'resultsVisibility', 'createdAt', 'updatedAt']) &&
+        isValidId(data.pollId) &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 300 &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+        data.options[0] is string && data.options[0].size() >= 1 && data.options[0].size() <= 120 &&
+        isValidId(data.createdByUid) &&
+        data.createdByRole in ['admin', 'MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+        data.closed is bool &&
+        (!('resultsVisibility' in data) || data.resultsVisibility in ['always', 'after_vote', 'after_close']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPollVote(data) {
+      return data.keys().hasAll(['pollId', 'voterUid', 'optionId', 'branchId', 'createdAt']) &&
+        data.keys().hasOnly(['pollId', 'voterUid', 'optionId', 'branchId', 'createdAt']) &&
+        isValidId(data.pollId) &&
+        isValidId(data.voterUid) &&
+        data.optionId is string && data.optionId.size() >= 1 && data.optionId.size() <= 64 && data.optionId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSectionNotice(data) {
+      return data.keys().hasAll(['noticeId', 'branchId', 'branch', 'title', 'message', 'createdByUid', 'createdByRole', 'createdAt']) &&
+        data.keys().hasOnly(['noticeId', 'branchId', 'branch', 'title', 'message', 'attachments', 'createdByUid', 'createdByRole', 'createdAt']) &&
+        isValidId(data.noticeId) &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.branch is string && data.branch.size() >= 2 && data.branch.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
+        (!('attachments' in data) || (
+          data.attachments is list &&
+          data.attachments.size() <= 5 &&
+          (data.attachments.size() == 0 || data.attachments[0] is map)
+        )) &&
+        isValidId(data.createdByUid) &&
+        data.createdByRole in ['admin', 'MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+        data.createdAt is timestamp;
+    }
+
     // 4. Collection rules
 
     // Connectivity health check singleton
@@ -194,7 +261,10 @@ service cloud.firestore {
           (
             isOwner(uid) &&
             incoming().role == existing().role &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'branch', 'section', 'branchId', 'updatedAt'])
+            incoming().branch == existing().branch &&
+            incoming().section == existing().section &&
+            incoming().branchId == existing().branchId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt'])
           )
         );
 
@@ -223,7 +293,10 @@ service cloud.firestore {
           (
             existing().boundUid == request.auth.uid &&
             incoming().boundUid == existing().boundUid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'branch', 'section', 'batch', 'updatedAt'])
+            incoming().branch == existing().branch &&
+            incoming().section == existing().section &&
+            incoming().batch == existing().batch &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt'])
           )
         );
 
@@ -252,7 +325,8 @@ service cloud.firestore {
           isAdmin() ||
           (
             existing().ownerUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['branch', 'attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt'])
+            incoming().branch == existing().branch &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt'])
           )
         );
 
@@ -355,6 +429,168 @@ service cloud.firestore {
         incoming().createdAt == request.time;
 
       allow update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Section Polls (Students read own section + ALL_SECTIONS; CR writes own section; Admin full access)
+    match /sectionPolls/{pollId} {
+      allow get: if isValidId(pollId) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          (
+            existing().branchId == 'ALL_SECTIONS' ||
+            existing().branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          resource.data.branchId == 'ALL_SECTIONS' ||
+          resource.data.branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+        )
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(pollId) &&
+        isValidSectionPoll(incoming()) &&
+        incoming().pollId == pollId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().createdByRole == 'admin') ||
+          (
+            incoming().branchId != 'ALL_SECTIONS' &&
+            incoming().createdByRole in ['MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+            isActiveSectionCRMemberForBranch(incoming().branchId)
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(pollId) &&
+        isValidSectionPoll(incoming()) &&
+        incoming().pollId == existing().pollId &&
+        incoming().branchId == existing().branchId &&
+        incoming().branch == existing().branch &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdByRole == existing().createdByRole &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().branchId != 'ALL_SECTIONS' &&
+            isActiveSectionCRMemberForBranch(existing().branchId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['closed', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(pollId) &&
+        (
+          isAdmin() ||
+          (
+            existing().branchId != 'ALL_SECTIONS' &&
+            isActiveSectionCRMemberForBranch(existing().branchId)
+          )
+        );
+
+      // Immutable single-vote-per-student subcollection
+      match /votes/{uid} {
+        allow get: if isValidId(pollId) && isValidId(uid) && (
+          isOwner(uid) ||
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/sectionPolls/$(pollId)) &&
+            get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.branchId != 'ALL_SECTIONS' &&
+            isActiveSectionCRMemberForBranch(get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.branchId)
+          )
+        );
+        allow list: if isAdmin() || (
+          exists(/databases/$(database)/documents/sectionPolls/$(pollId)) &&
+          get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.branchId != 'ALL_SECTIONS' &&
+          isActiveSectionCRMemberForBranch(get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.branchId)
+        );
+
+        allow create: if isSignedIn() &&
+          isValidId(pollId) &&
+          isValidId(uid) &&
+          isOwner(uid) &&
+          isValidPollVote(incoming()) &&
+          incoming().pollId == pollId &&
+          incoming().voterUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          !exists(/databases/$(database)/documents/sectionPolls/$(pollId)/votes/$(uid)) &&
+          exists(/databases/$(database)/documents/sectionPolls/$(pollId)) &&
+          get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.closed == false &&
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          (
+            get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.branchId == 'ALL_SECTIONS' ||
+            get(/databases/$(database)/documents/sectionPolls/$(pollId)).data.branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+          ) &&
+          incoming().branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // Section Notices (Students read own section + ALL_SECTIONS; CR posts/deletes own section; Admin full access)
+    match /sectionNotices/{noticeId} {
+      allow get: if isValidId(noticeId) && (
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          (
+            existing().branchId == 'ALL_SECTIONS' ||
+            existing().branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          resource.data.branchId == 'ALL_SECTIONS' ||
+          resource.data.branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+        )
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(noticeId) &&
+        isValidSectionNotice(incoming()) &&
+        incoming().noticeId == noticeId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          (isAdmin() && incoming().createdByRole == 'admin') ||
+          (
+            incoming().branchId != 'ALL_SECTIONS' &&
+            incoming().createdByRole in ['MAIN_CR', 'CO_CR', 'GIRL_CR'] &&
+            isActiveSectionCRMemberForBranch(incoming().branchId)
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(noticeId) &&
+        isValidSectionNotice(incoming()) &&
+        isAdmin() &&
+        incoming().noticeId == existing().noticeId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isSignedIn() &&
+        isValidId(noticeId) &&
+        (
+          isAdmin() ||
+          (
+            existing().branchId != 'ALL_SECTIONS' &&
+            isActiveSectionCRMemberForBranch(existing().branchId)
+          )
+        );
     }
   }
 }
