@@ -1,7 +1,10 @@
 import {
+  EmailAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   signInWithCustomToken,
   signOut,
+  updatePassword,
   type Unsubscribe,
   type User,
 } from 'firebase/auth';
@@ -42,6 +45,25 @@ export async function signOutFirebase(): Promise<void> {
   if (auth.currentUser) {
     await signOut(auth);
   }
+}
+
+export async function syncFirebasePasswordIfLinked(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.email) {
+    return;
+  }
+  const hasPasswordProvider = currentUser.providerData.some(
+    (provider) => provider.providerId === 'password'
+  );
+  if (!hasPasswordProvider) {
+    return;
+  }
+  const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+  await reauthenticateWithCredential(currentUser, credential);
+  await updatePassword(currentUser, newPassword);
 }
 
 export async function syncStudentToFirestore(

@@ -1,17 +1,59 @@
-import { GraduationCap, Hash, KeyRound, ShieldCheck, UserCircle2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { GraduationCap, Hash, KeyRound, Lock, ShieldCheck, UserCircle2 } from 'lucide-react';
 import type { StudentProfile } from '../types/attendance';
+import { validateStudentPasswordChange } from '../utils/crLogic';
 
 interface StudentProfileTabProps {
   user: StudentProfile;
   roleLabel: string;
-  onGoToChangePassword: () => void;
+  onSubmitPasswordChange: (payload: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => Promise<void>;
+  onNotify: (message: string, type?: 'success' | 'danger' | 'info') => void;
 }
 
 export function StudentProfileTab({
   user,
   roleLabel,
-  onGoToChangePassword,
+  onSubmitPasswordChange,
+  onNotify,
 }: StudentProfileTabProps) {
+  const passwordSectionRef = useRef<HTMLElement | null>(null);
+  const currentPasswordRef = useRef<HTMLInputElement | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleScrollToPassword = () => {
+    passwordSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.setTimeout(() => currentPasswordRef.current?.focus(), 250);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = validateStudentPasswordChange(currentPassword, newPassword, confirmPassword);
+    if (!check.ok) {
+      onNotify(check.error, 'danger');
+      return;
+    }
+    setBusy(true);
+    try {
+      await onSubmitPasswordChange({ currentPassword, newPassword, confirmPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      onNotify('Password updated securely.', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Unable to change password.', 'danger');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5 max-w-3xl mx-auto">
       <section className="ios-hero-card p-6 sm:p-7 flex flex-wrap items-center justify-between gap-4">
@@ -35,7 +77,7 @@ export function StudentProfileTab({
 
         <button
           type="button"
-          onClick={onGoToChangePassword}
+          onClick={handleScrollToPassword}
           className="ios-btn px-4 py-2.5 min-h-[44px] text-xs font-semibold bg-white/15 hover:bg-white/25 text-[var(--on-hero)] inline-flex items-center gap-1.5 shrink-0"
         >
           <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
@@ -92,6 +134,112 @@ export function StudentProfileTab({
             <dd className="text-sm font-semibold capitalize text-[var(--text)]">{user.gender}</dd>
           </div>
         </dl>
+      </section>
+
+      <section
+        id="change-password-section"
+        ref={passwordSectionRef}
+        aria-label="Change Password"
+        className="ios-card p-6 sm:p-7 space-y-5 scroll-mt-24"
+      >
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-ink)]">
+            <KeyRound className="w-4 h-4" aria-hidden="true" />
+            <span>Account Security</span>
+          </div>
+          <h2 className="font-ios-display text-lg sm:text-xl font-bold text-[var(--text)]">
+            Change Password
+          </h2>
+          <p className="text-xs sm:text-sm text-[var(--muted)]">
+            Update the password for roll number{' '}
+            <span className="font-mono-tabular font-semibold text-[var(--text)]">
+              {user.username}
+            </span>
+            . Requires your current password and confirmation.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="profile-current-password"
+              className="block text-xs font-medium text-[var(--sub)] mb-1.5"
+            >
+              Current Password
+            </label>
+            <input
+              ref={currentPasswordRef}
+              id="profile-current-password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Enter current password"
+              className="ios-input w-full min-h-[44px] px-4 py-2.5 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="profile-new-password"
+                className="block text-xs font-medium text-[var(--sub)] mb-1.5"
+              >
+                New Password
+              </label>
+              <input
+                id="profile-new-password"
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="ios-input w-full min-h-[44px] px-4 py-2.5 text-sm"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="profile-confirm-password"
+                className="block text-xs font-medium text-[var(--sub)] mb-1.5"
+              >
+                Confirm New Password
+              </label>
+              <input
+                id="profile-confirm-password"
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                className="ios-input w-full min-h-[44px] px-4 py-2.5 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="pt-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2 text-[11px] text-[var(--muted)]">
+              <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                Never stored in plain text — updated securely on the server and synced with Firebase Auth when linked.
+              </span>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="ios-btn ios-btn-charcoal min-h-[44px] px-6 py-2.5 text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0"
+            >
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <span>{busy ? 'Updating Password...' : 'Update Password'}</span>
+            </button>
+          </div>
+        </form>
       </section>
     </div>
   );

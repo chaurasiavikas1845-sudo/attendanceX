@@ -89,10 +89,8 @@ export function canRoleAccessPath(role: AuthPortalRole, rawPathname: string): bo
       path.startsWith('/cr/') ||
       path === '/dashboard' ||
       path === '/timetable' ||
-      path === '/polls' ||
-      path === '/notices' ||
+      path === '/announcements' ||
       path === '/profile' ||
-      path === '/change-password' ||
       path === '/holidays' ||
       path === '/zones' ||
       path === '/history' ||
@@ -100,7 +98,7 @@ export function canRoleAccessPath(role: AuthPortalRole, rawPathname: string): bo
     );
   }
 
-  // student (Section Hub removed from student UI & routing)
+  // student (Section Hub, standalone Polls, Notices, and Change Password pages removed)
   if (
     path === '/admin' ||
     path.startsWith('/admin/') ||
@@ -115,10 +113,8 @@ export function canRoleAccessPath(role: AuthPortalRole, rawPathname: string): bo
     path === '/' ||
     path === '/dashboard' ||
     path === '/timetable' ||
-    path === '/polls' ||
-    path === '/notices' ||
+    path === '/announcements' ||
     path === '/profile' ||
-    path === '/change-password' ||
     path === '/holidays' ||
     path === '/zones' ||
     path === '/history' ||
@@ -132,6 +128,15 @@ export function resolveRedirectPathForRole(
 ): string | null {
   if (canRoleAccessPath(role, rawPathname)) {
     return null;
+  }
+  const path = normalizePathname(rawPathname);
+  if (role !== 'admin') {
+    if (path === '/polls' || path === '/notices') {
+      return '/announcements';
+    }
+    if (path === '/change-password') {
+      return '/profile';
+    }
   }
   return getHomePathForRole(role);
 }
@@ -150,10 +155,8 @@ export function resolveTabFromPath(role: AuthPortalRole, rawPathname: string): T
   if (path === '/about') return 'about';
   if (role !== 'admin') {
     if (path === '/timetable') return 'timetable';
-    if (path === '/polls') return 'polls';
-    if (path === '/notices') return 'notices';
-    if (path === '/profile') return 'profile';
-    if (path === '/change-password') return 'password';
+    if (path === '/announcements' || path === '/polls' || path === '/notices') return 'announcements';
+    if (path === '/profile' || path === '/change-password') return 'profile';
     if (path === '/holidays') return 'holidays';
     if (path === '/zones') return 'zones';
     if (path === '/history') return 'history';
@@ -172,14 +175,10 @@ export function getPathForTab(role: AuthPortalRole, tab: TabId): string {
       return role === 'admin' ? '/section' : getHomePathForRole(role);
     case 'timetable':
       return role === 'admin' ? '/admin' : '/timetable';
-    case 'polls':
-      return role === 'admin' ? '/admin' : '/polls';
-    case 'notices':
-      return role === 'admin' ? '/admin' : '/notices';
+    case 'announcements':
+      return role === 'admin' ? '/admin' : '/announcements';
     case 'profile':
       return role === 'admin' ? '/admin' : '/profile';
-    case 'password':
-      return role === 'admin' ? '/admin' : '/change-password';
     case 'holidays':
       return role === 'admin' ? '/admin' : '/holidays';
     case 'zones':

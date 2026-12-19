@@ -1,8 +1,6 @@
 import {
-  BarChart3,
   CalendarDays,
   Info,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -27,10 +25,8 @@ interface HeaderBarProps {
 const STUDENT_TABS: { id: TabId; label: string; shortLabel: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'My Attendance', shortLabel: 'Attendance', icon: LayoutDashboard },
   { id: 'timetable', label: 'Timetable', shortLabel: 'Timetable', icon: CalendarDays },
-  { id: 'polls', label: 'Polls', shortLabel: 'Polls', icon: BarChart3 },
-  { id: 'notices', label: 'Notices', shortLabel: 'Notices', icon: Megaphone },
+  { id: 'announcements', label: 'Announcements', shortLabel: 'Updates', icon: Megaphone },
   { id: 'profile', label: 'My Profile', shortLabel: 'Profile', icon: UserCircle2 },
-  { id: 'password', label: 'Change Password', shortLabel: 'Password', icon: KeyRound },
   { id: 'about', label: 'About Us', shortLabel: 'About', icon: Info },
 ];
 

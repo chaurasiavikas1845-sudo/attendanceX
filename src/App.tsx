@@ -11,9 +11,10 @@ import { HolidaysTab } from './components/HolidaysTab';
 import { LiveEngineBanner } from './components/LiveEngineBanner';
 import { ResetModal } from './components/ResetModal';
 import { SectionTab } from './components/SectionTab';
-import { StudentNoticesTab } from './components/StudentNoticesTab';
-import { StudentPasswordTab } from './components/StudentPasswordTab';
-import { StudentPollsTab } from './components/StudentPollsTab';
+import {
+  StudentAnnouncementsTab,
+  type AnnouncementsSubTab,
+} from './components/StudentAnnouncementsTab';
 import { StudentProfileTab } from './components/StudentProfileTab';
 import { TimetableViewer } from './components/TimetableViewer';
 import { ToastContainer } from './components/ToastContainer';
@@ -37,6 +38,7 @@ import {
 import {
   signOutFirebase,
   subscribeFirebaseAuth,
+  syncFirebasePasswordIfLinked,
   syncStudentToFirestore,
 } from './services/firebaseService';
 import { WifiOff } from 'lucide-react';
@@ -121,6 +123,8 @@ export default function App() {
   const [studentNotices, setStudentNotices] = useState<SectionAnnouncement[]>([]);
   const [studentTimetable, setStudentTimetable] = useState<EffectiveBranchTimetable | null>(null);
   const [studentFeedLoading, setStudentFeedLoading] = useState(false);
+  const [announcementsInitialSubTab, setAnnouncementsInitialSubTab] =
+    useState<AnnouncementsSubTab>('notices');
   const [votingPollId, setVotingPollId] = useState<string | null>(null);
   const [firebaseAuthReady, setFirebaseAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -181,6 +185,13 @@ export default function App() {
 
   useEffect(() => {
     if (!sessionRole) return;
+    if (sessionRole !== 'admin') {
+      if (currentPath === '/polls') {
+        setAnnouncementsInitialSubTab('polls');
+      } else if (currentPath === '/notices') {
+        setAnnouncementsInitialSubTab('notices');
+      }
+    }
     const redirectPath = resolveRedirectPathForRole(sessionRole, currentPath);
     if (redirectPath) {
       navigateToPath(redirectPath, true);
@@ -303,6 +314,7 @@ export default function App() {
         throw new Error('Student session expired. Please sign in again.');
       }
       await changeStudentPassword(tok, payload);
+      await syncFirebasePasswordIfLinked(payload.currentPassword, payload.newPassword);
     },
     [studentToken, ensureStudentSession]
   );
@@ -1148,21 +1160,15 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'polls' && user && (
-              <StudentPollsTab
+            {activeTab === 'announcements' && user && (
+              <StudentAnnouncementsTab
+                notices={studentNotices}
                 polls={studentPolls}
                 loading={studentFeedLoading}
                 votingPollId={votingPollId}
+                initialSubTab={announcementsInitialSubTab}
                 onRefresh={() => void handleRefreshStudentFeed()}
                 onVote={(pollId, optionId) => void handleVoteStudentPoll(pollId, optionId)}
-              />
-            )}
-
-            {activeTab === 'notices' && user && (
-              <StudentNoticesTab
-                notices={studentNotices}
-                loading={studentFeedLoading}
-                onRefresh={() => void handleRefreshStudentFeed()}
               />
             )}
 
@@ -1170,13 +1176,6 @@ export default function App() {
               <StudentProfileTab
                 user={user}
                 roleLabel={sessionRole === 'cr' ? 'Class Representative' : 'Student'}
-                onGoToChangePassword={() => handleSelectTab('password')}
-              />
-            )}
-
-            {activeTab === 'password' && user && (
-              <StudentPasswordTab
-                roll={user.username}
                 onSubmitPasswordChange={handleChangeStudentPassword}
                 onNotify={showToast}
               />

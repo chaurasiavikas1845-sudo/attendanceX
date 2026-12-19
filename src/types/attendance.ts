@@ -5,10 +5,8 @@ export type BatchGroup = 'P1/T1' | 'P2/T2';
 export type TabId =
   | 'dashboard'
   | 'timetable'
-  | 'polls'
-  | 'notices'
+  | 'announcements'
   | 'profile'
-  | 'password'
   | 'holidays'
   | 'zones'
   | 'section'

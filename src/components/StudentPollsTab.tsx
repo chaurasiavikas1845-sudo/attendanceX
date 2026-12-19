@@ -9,6 +9,7 @@ interface StudentPollsTabProps {
   votingPollId: string | null;
   onRefresh: () => void;
   onVote: (pollId: string, optionId: string) => void;
+  embedded?: boolean;
 }
 
 export function StudentPollsTab({
@@ -17,6 +18,7 @@ export function StudentPollsTab({
   votingPollId,
   onRefresh,
   onVote,
+  embedded = false,
 }: StudentPollsTabProps) {
   const [filter, setFilter] = useState<'all' | 'open' | 'closed'>('all');
 
@@ -30,31 +32,33 @@ export function StudentPollsTab({
 
   return (
     <div className="space-y-5">
-      <section className="ios-card p-6 sm:p-7 flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent-ink)]">
-            <BarChart3 className="w-4 h-4" aria-hidden="true" />
-            <span>Student Polls</span>
+      {!embedded && (
+        <section className="ios-card p-6 sm:p-7 flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent-ink)]">
+              <BarChart3 className="w-4 h-4" aria-hidden="true" />
+              <span>Student Polls</span>
+            </div>
+            <h1 className="font-ios-display text-2xl sm:text-3xl text-[var(--text)]">
+              <strong className="font-bold">Polls</strong>{' '}
+              <span className="font-light text-[var(--muted)]">&amp; Voting</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--muted)]">
+              Participate in college-wide and class polls. Each student may submit one final vote per poll.
+            </p>
           </div>
-          <h1 className="font-ios-display text-2xl sm:text-3xl text-[var(--text)]">
-            <strong className="font-bold">Polls</strong>{' '}
-            <span className="font-light text-[var(--muted)]">&amp; Voting</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-[var(--muted)]">
-            Participate in college-wide and class polls. Each student may submit one final vote per poll.
-          </p>
-        </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={loading}
-          className="ios-btn ios-btn-soft min-h-[40px] px-4 py-2 text-xs font-medium inline-flex items-center gap-1.5"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          <span>Refresh</span>
-        </button>
-      </section>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="ios-btn ios-btn-soft min-h-[40px] px-4 py-2 text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Refresh</span>
+          </button>
+        </section>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Filter polls" className="flex items-center gap-2">
