@@ -25,7 +25,9 @@ const DEVELOPER_PROFILES: DeveloperProfile[] = [
     role: 'Project Developer',
   },
   {
-    name: 'Vikas Chand',
+    name: 'Vikas Chand Chaurasia',
+    department: 'Chemical Engineering',
+    rollNumber: '2026061068',
     role: 'Project Developer',
   },
 ];
