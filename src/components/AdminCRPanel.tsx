@@ -52,6 +52,7 @@ import {
   fetchAdminAttendance,
   fetchAdminBranches,
   fetchAdminCorrectionRequests,
+  fetchAdminDataVerification,
   fetchAdminGeofences,
   fetchAdminPolls,
   fetchAdminRecoveryRequests,
@@ -101,6 +102,10 @@ import {
   POLL_RESULTS_VISIBILITY_OPTIONS,
   getAuthorPositionLabel,
 } from '../utils/crLogic';
+import {
+  buildDataVerificationReport,
+  type DataVerificationReport,
+} from '../utils/dataVerification';
 import { AttachmentFieldsEditor } from './AttachmentFieldsEditor';
 import { AdminRecoveryPanel } from './AdminRecoveryPanel';
 import { AdminStudentModal } from './AdminStudentModal';
@@ -227,6 +232,9 @@ export function AdminCRPanel({
   const [correctionRequests, setCorrectionRequests] = useState<AttendanceCorrectionRequest[]>([]);
   const [reportScope, setReportScope] = useState<'all' | 'branch'>('all');
   const [reportOnlyBelow75, setReportOnlyBelow75] = useState(false);
+  const [dataVerification, setDataVerification] = useState<DataVerificationReport>(() =>
+    buildDataVerificationReport(STUDENT_DATABASE, SCHEDULES_BY_BRANCH_SECTION)
+  );
 
   // Polls & Notices management state
   const [adminPolls, setAdminPolls] = useState<SectionPollView[]>([]);
@@ -295,15 +303,17 @@ export function AdminCRPanel({
     async (token: string) => {
       setLoadingWorkspace(true);
       try {
-        const [branchRes, geoRes, attRes, pollsRes, annRes, recRes, corRes] = await Promise.all([
-          fetchAdminBranches(token),
-          fetchAdminGeofences(token),
-          fetchAdminAttendance(token),
-          fetchAdminPolls(token),
-          fetchAdminAnnouncements(token),
-          fetchAdminRecoveryRequests(token).catch(() => ({ requests: [] })),
-          fetchAdminCorrectionRequests(token).catch(() => ({ requests: [] })),
-        ]);
+        const [branchRes, geoRes, attRes, pollsRes, annRes, recRes, corRes, verRes] =
+          await Promise.all([
+            fetchAdminBranches(token),
+            fetchAdminGeofences(token),
+            fetchAdminAttendance(token),
+            fetchAdminPolls(token),
+            fetchAdminAnnouncements(token),
+            fetchAdminRecoveryRequests(token).catch(() => ({ requests: [] })),
+            fetchAdminCorrectionRequests(token).catch(() => ({ requests: [] })),
+            fetchAdminDataVerification(token).catch(() => null),
+          ]);
         setBranches(branchRes.branches);
         setRosters(branchRes.rosters);
         setGlobalEnabled(geoRes.globalEnabled);
@@ -315,6 +325,9 @@ export function AdminCRPanel({
         setAdminAnnouncements(annRes.announcements);
         setRecoveryRequests(recRes.requests);
         setCorrectionRequests(corRes.requests);
+        if (verRes?.report) {
+          setDataVerification(verRes.report);
+        }
 
         setSelectedBranch((prev) => {
           const resolved =
@@ -1229,15 +1242,28 @@ export function AdminCRPanel({
     branch: string;
     batch: BatchGroup;
     gender: StudentGender;
+    enrollmentNumber?: string;
+    fatherName?: string;
+    tpBatch?: string;
   }) => {
     if (!adminToken) return;
     try {
+      const metadata = {
+        ...(payload.enrollmentNumber !== undefined
+          ? { enrollmentNumber: payload.enrollmentNumber }
+          : {}),
+        ...(payload.fatherName !== undefined ? { fatherName: payload.fatherName } : {}),
+        ...(payload.tpBatch !== undefined
+          ? { tpBatch: payload.tpBatch }
+          : {}),
+      };
       if (payload.isEdit) {
         await updateAdminStudentRecord(adminToken, payload.roll, {
           fullName: payload.fullName,
           branch: payload.branch,
           batch: payload.batch,
           gender: payload.gender,
+          ...metadata,
         });
         onNotify(`Updated student ${payload.roll}.`, 'success');
       } else {
@@ -1247,6 +1273,7 @@ export function AdminCRPanel({
           branch: payload.branch,
           batch: payload.batch,
           gender: payload.gender,
+          ...metadata,
         });
         onNotify(`Added student ${payload.roll}.`, 'success');
       }
@@ -1639,6 +1666,123 @@ export function AdminCRPanel({
               </div>
             </section>
           </div>
+
+          <section className="ios-card p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
+                  Data Verification Report
+                </h3>
+                <p className="text-xs text-[var(--muted)]">
+                  Official Roll List &amp; Timetable sync integrity across all branches, sections, and batches.
+                </p>
+              </div>
+              <div className="text-xs font-semibold font-mono-tabular text-[var(--accent-ink)]">
+                {dataVerification.matchedTimetableSections}/{dataVerification.totalTimetableSections} timetables matched
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Total Students</div>
+                <div className="text-xl font-bold font-mono-tabular text-[var(--text)]">
+                  {dataVerification.totalStudents}
+                </div>
+                <div className="text-[11px] text-[var(--sub)]">
+                  Unique rolls: {dataVerification.uniqueRolls} · Enroll: {dataVerification.uniqueEnrollments}
+                </div>
+              </div>
+
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Practical Batches</div>
+                <div className="text-sm font-bold font-mono-tabular text-[var(--text)]">
+                  P1/T1: {dataVerification.practicalBatchCounts['P1/T1']} · P2/T2: {dataVerification.practicalBatchCounts['P2/T2']}
+                </div>
+                <div className="text-[11px] text-[var(--sub)]">
+                  {dataVerification.practicalBatchCounts.tpBatches.length} official T/P batches
+                </div>
+              </div>
+
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Duplicates &amp; Missing</div>
+                <div className="text-sm font-bold font-mono-tabular text-[var(--text)]">
+                  {dataVerification.duplicateRolls.length + dataVerification.duplicateEnrollments.length} dup ·{' '}
+                  {Object.values(dataVerification.missingFields).reduce((a, b) => a + b, 0)} missing
+                </div>
+                <div className="text-[11px] text-[var(--sub)]">
+                  Without timetable: {dataVerification.studentsWithoutTimetable.length}
+                </div>
+              </div>
+
+              <div className="ios-well p-3.5 space-y-0.5">
+                <div className="text-[11px] text-[var(--muted)]">Timetable-Only Sections</div>
+                <div className="text-xl font-bold font-mono-tabular text-[var(--text)]">
+                  {dataVerification.timetableSectionsWithoutStudents.length}
+                </div>
+                <div className="text-[11px] text-[var(--sub)] truncate" title={dataVerification.timetableSectionsWithoutStudents.join(', ')}>
+                  {dataVerification.timetableSectionsWithoutStudents.length > 0
+                    ? dataVerification.timetableSectionsWithoutStudents.join(', ')
+                    : 'None'}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="ios-well p-4 space-y-2">
+                <div className="text-xs font-semibold text-[var(--text)]">Branch-Wise Counts</div>
+                <div className="space-y-1.5 text-xs">
+                  {dataVerification.branchCounts.map((item) => (
+                    <div key={item.branch} className="flex items-center justify-between gap-2">
+                      <span className="text-[var(--sub)] truncate">{item.branch}</span>
+                      <span className="font-mono-tabular font-semibold text-[var(--text)]">{item.count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="ios-well p-4 space-y-2 lg:col-span-2">
+                <div className="text-xs font-semibold text-[var(--text)]">
+                  Section-Wise Student &amp; Batch Coverage ({dataVerification.sectionCounts.length} active sections)
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--line)] text-[var(--muted)]">
+                        <th className="py-1.5 pr-3 font-medium">Section</th>
+                        <th className="py-1.5 px-2 font-medium text-right">Total</th>
+                        <th className="py-1.5 px-2 font-medium text-right">P1/T1</th>
+                        <th className="py-1.5 px-2 font-medium text-right">P2/T2</th>
+                        <th className="py-1.5 pl-2 font-medium text-right">Timetable</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dataVerification.sectionCounts.map((sec) => (
+                        <tr key={sec.section} className="border-b border-[var(--line)]/50 last:border-0">
+                          <td className="py-1.5 pr-3 font-medium text-[var(--text)] whitespace-nowrap">
+                            {sec.section}
+                          </td>
+                          <td className="py-1.5 px-2 font-mono-tabular text-right text-[var(--text)]">
+                            {sec.count}
+                          </td>
+                          <td className="py-1.5 px-2 font-mono-tabular text-right text-[var(--sub)]">
+                            {sec.p1t1Count}
+                          </td>
+                          <td className="py-1.5 px-2 font-mono-tabular text-right text-[var(--sub)]">
+                            {sec.p2t2Count}
+                          </td>
+                          <td className="py-1.5 pl-2 text-right whitespace-nowrap">
+                            <span className={sec.hasTimetable ? 'text-[var(--accent-ink)] font-semibold' : 'text-[var(--danger)] font-semibold'}>
+                              {sec.hasTimetable ? 'Matched' : 'Missing'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       )}
 

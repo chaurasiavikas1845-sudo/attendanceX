@@ -21,6 +21,9 @@ import type {
   StudentGeofenceStatus,
   TimetableSlot,
 } from '../types/attendance';
+import type { DataVerificationReport } from '../utils/dataVerification';
+
+export type { DataVerificationReport };
 
 export class ApiError extends Error {
   status: number;
@@ -93,8 +96,21 @@ export function lookupStudentForAdmin(token: string, roll: string, branch: strin
     branch: string;
     batch: string;
     gender: StudentGender;
+    enrollmentNumber?: string;
+    formNumber?: string;
+    fatherName?: string;
+    tpBatch?: string;
+    tutorialGroup?: 'T1' | 'T2';
     matchesBranch: boolean;
   }>(`/api/admin/students/lookup?${q}`, {}, token);
+}
+
+export function fetchAdminDataVerification(token: string) {
+  return requestJson<{ report: DataVerificationReport }>(
+    '/api/admin/data-verification',
+    {},
+    token
+  );
 }
 
 export function assignCRSlot(
@@ -292,6 +308,11 @@ export function createAdminStudent(
     section?: string;
     batch: BatchGroup;
     gender: StudentGender;
+    enrollmentNumber?: string;
+    formNumber?: string;
+    fatherName?: string;
+    tpBatch?: string;
+    tutorialGroup?: 'T1' | 'T2';
   }
 ) {
   return requestJson<{ student: AdminStudentAttendanceRow }>(
@@ -313,6 +334,11 @@ export function updateAdminStudentRecord(
     section: string;
     batch: BatchGroup;
     gender: StudentGender;
+    enrollmentNumber?: string;
+    formNumber?: string;
+    fatherName?: string;
+    tpBatch?: string;
+    tutorialGroup?: 'T1' | 'T2';
   }>
 ) {
   return requestJson<{ student: AdminStudentAttendanceRow }>(
@@ -762,6 +788,11 @@ export function lookupStudentForAuth(roll: string) {
     section: string;
     batch: 'P1/T1' | 'P2/T2';
     gender: StudentGender;
+    enrollmentNumber?: string;
+    formNumber?: string;
+    fatherName?: string;
+    tpBatch?: string;
+    tutorialGroup?: 'T1' | 'T2';
     hasPassword: boolean;
     active: boolean;
   }>(`/api/auth/student/lookup?${q}`);
@@ -783,6 +814,11 @@ export function registerStudentPassword(payload: {
       section: string;
       batch: 'P1/T1' | 'P2/T2';
       gender: StudentGender;
+      enrollmentNumber?: string;
+      formNumber?: string;
+      fatherName?: string;
+      tpBatch?: string;
+      tutorialGroup?: 'T1' | 'T2';
     };
   }>('/api/auth/student/register', {
     method: 'POST',
@@ -810,6 +846,11 @@ export function loginStudentWithPassword(payload: {
       section: string;
       batch: 'P1/T1' | 'P2/T2';
       gender: StudentGender;
+      enrollmentNumber?: string;
+      formNumber?: string;
+      fatherName?: string;
+      tpBatch?: string;
+      tutorialGroup?: 'T1' | 'T2';
     };
   }>('/api/auth/student/login', {
     method: 'POST',

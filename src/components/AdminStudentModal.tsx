@@ -15,6 +15,9 @@ interface AdminStudentModalProps {
     branch: string;
     batch: BatchGroup;
     gender: StudentGender;
+    enrollmentNumber?: string;
+    fatherName?: string;
+    tpBatch?: string;
   }) => Promise<void>;
 }
 
@@ -31,6 +34,9 @@ export function AdminStudentModal({
   const [branch, setBranch] = useState(defaultBranch);
   const [batch, setBatch] = useState<BatchGroup>('P1/T1');
   const [gender, setGender] = useState<StudentGender>('male');
+  const [enrollmentNumber, setEnrollmentNumber] = useState('');
+  const [fatherName, setFatherName] = useState('');
+  const [tpBatch, setTpBatch] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -41,12 +47,18 @@ export function AdminStudentModal({
       setBranch(editingStudent.branch);
       setBatch(editingStudent.batch);
       setGender(editingStudent.gender);
+      setEnrollmentNumber(editingStudent.enrollmentNumber || '');
+      setFatherName(editingStudent.fatherName || '');
+      setTpBatch(editingStudent.tpBatch || '');
     } else {
       setRoll('');
       setFullName('');
       setBranch(defaultBranch || branches[0] || '');
       setBatch('P1/T1');
       setGender('male');
+      setEnrollmentNumber('');
+      setFatherName('');
+      setTpBatch('');
     }
   }, [open, editingStudent, defaultBranch, branches]);
 
@@ -63,6 +75,9 @@ export function AdminStudentModal({
         branch: branch.trim(),
         batch,
         gender,
+        ...(enrollmentNumber.trim() ? { enrollmentNumber: enrollmentNumber.trim() } : {}),
+        ...(fatherName.trim() ? { fatherName: fatherName.trim() } : {}),
+        ...(tpBatch.trim() ? { tpBatch: tpBatch.trim().toUpperCase() } : {}),
       });
       onClose();
     } finally {
@@ -179,6 +194,49 @@ export function AdminStudentModal({
                 <option value="female">Female</option>
               </select>
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="modal-enrollment" className="block text-xs font-medium text-[var(--sub)] mb-1">
+                Enrollment No. (Optional)
+              </label>
+              <input
+                id="modal-enrollment"
+                type="text"
+                value={enrollmentNumber}
+                onChange={(e) => setEnrollmentNumber(e.target.value)}
+                placeholder="e.g. 2026CED0444"
+                className="ios-input w-full px-3 py-2.5 text-sm font-mono-tabular"
+              />
+            </div>
+            <div>
+              <label htmlFor="modal-tp-batch" className="block text-xs font-medium text-[var(--sub)] mb-1">
+                T/P Batch (Optional)
+              </label>
+              <input
+                id="modal-tp-batch"
+                type="text"
+                value={tpBatch}
+                onChange={(e) => setTpBatch(e.target.value)}
+                placeholder="e.g. CE1B1"
+                className="ios-input w-full px-3 py-2.5 text-sm font-mono-tabular"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="modal-father" className="block text-xs font-medium text-[var(--sub)] mb-1">
+              Father&apos;s Name (Optional)
+            </label>
+            <input
+              id="modal-father"
+              type="text"
+              value={fatherName}
+              onChange={(e) => setFatherName(e.target.value)}
+              placeholder="e.g. Rajesh Kumar"
+              className="ios-input w-full px-3.5 py-2.5 text-sm"
+            />
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">

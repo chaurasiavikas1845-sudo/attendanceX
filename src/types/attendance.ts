@@ -25,6 +25,11 @@ export interface StudentRecord {
   section?: string;
   batch: BatchGroup;
   gender: StudentGender;
+  enrollmentNumber?: string;
+  formNumber?: string;
+  fatherName?: string;
+  tpBatch?: string;
+  tutorialGroup?: 'T1' | 'T2';
 }
 
 export interface StudentProfile extends StudentRecord {
@@ -42,6 +47,11 @@ export interface VerifiedStudentLookup {
   gender: StudentGender;
   hasPassword: boolean;
   active: boolean;
+  enrollmentNumber?: string;
+  formNumber?: string;
+  fatherName?: string;
+  tpBatch?: string;
+  tutorialGroup?: 'T1' | 'T2';
 }
 
 export interface AccountEntry {
@@ -55,6 +65,8 @@ export interface SubjectInfo {
   faculty: string;
 }
 
+export type PracticalBatchGroup = BatchGroup | 'P1' | 'P2' | 'P3' | 'P4';
+
 export interface TimetableSlot {
   id: string;
   day: string;
@@ -64,7 +76,7 @@ export interface TimetableSlot {
   type: string;
   zoneId: string;
   baseCredits: number;
-  group: BatchGroup | null;
+  group: PracticalBatchGroup | null;
   room: string;
 }
 
@@ -287,6 +299,11 @@ export interface AdminStudentAttendanceRow extends SectionStudentAttendanceRow {
   section: string;
   hasPassword: boolean;
   active: boolean;
+  enrollmentNumber?: string;
+  formNumber?: string;
+  fatherName?: string;
+  tpBatch?: string;
+  tutorialGroup?: 'T1' | 'T2';
 }
 
 export interface AdminAttendanceOverview {
@@ -344,6 +361,11 @@ export interface StudentRecordInput {
   section?: string;
   batch: BatchGroup;
   gender: StudentGender;
+  enrollmentNumber?: string;
+  formNumber?: string;
+  fatherName?: string;
+  tpBatch?: string;
+  tutorialGroup?: 'T1' | 'T2';
 }
 
 export interface TimetableBranchOverride {

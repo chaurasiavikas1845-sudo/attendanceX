@@ -232,10 +232,18 @@ export function getActiveGroupSchedule(branch?: string): BranchSchedule | null {
   return SCHEDULES_BY_BRANCH_SECTION[branch] || null;
 }
 
-export function getActiveTimetable(branch?: string, batch?: BatchGroup): TimetableSlot[] {
+export function getActiveTimetable(
+  branch?: string,
+  batch?: BatchGroup | 'P1' | 'P2' | 'P3' | 'P4'
+): TimetableSlot[] {
   const schedule = getActiveGroupSchedule(branch);
   if (!schedule) return [];
-  const normalizedBatch: BatchGroup = batch === 'P2/T2' ? 'P2/T2' : 'P1/T1';
+  const normalizedBatch =
+    batch === 'P1' || batch === 'P2' || batch === 'P3' || batch === 'P4'
+      ? batch
+      : batch === 'P2/T2'
+      ? 'P2/T2'
+      : 'P1/T1';
   return schedule.slots.filter((slot) => !slot.group || slot.group === normalizedBatch);
 }
 

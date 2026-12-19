@@ -1,5626 +1,2409 @@
-import type { BatchGroup, StudentGender, StudentRecord } from "../types/attendance.ts";
+import type { BatchGroup, StudentGender, StudentRecord } from '../types/attendance';
 
+// Official Roll List (Session 2026-27) — 1,189 students across 17 B.Tech sections
 export const STUDENT_DATABASE_RAW: Record<string, [string, string, BatchGroup]> = {
-  "2026011001": [
-    "Aarav Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011002": [
-    "Abhay Nandan Pandey",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011003": [
-    "Abhinav Kumar",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011004": [
-    "Abhishek Kumar",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011005": [
-    "Adarsh Yadav",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011006": [
-    "Aditi Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011007": [
-    "Aishwary Chaubey",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011008": [
-    "Alok Mishra",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011009": [
-    "Aman Kumar Yadav",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011010": [
-    "Aman Maurya",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011011": [
-    "Ankit Chaudhary",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011012": [
-    "Ankit Raj",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011013": [
-    "Ankur Lal Chaurasia",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011014": [
-    "Anshika Nigam",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011015": [
-    "Anshu Kumar",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011016": [
-    "Anubhav Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011017": [
-    "Anuj Kesharwani",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011018": [
-    "Anurag Sharma",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011019": [
-    "Anushka Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011020": [
-    "Arihant Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011021": [
-    "Arpita Pandey",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011022": [
-    "Arshit Goyal",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011023": [
-    "Ashwika Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011024": [
-    "Atul Kumar Maurya",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011025": [
-    "Avneesh Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011026": [
-    "Ayush Verma",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011027": [
-    "Chahat Tiwari",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011028": [
-    "Chitransh Mishra",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011029": [
-    "Devansh Yadav",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011030": [
-    "Dimpal Yadav",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011031": [
-    "Divyansh Shukla",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011032": [
-    "Divyansh Singh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011033": [
-    "Ekta Pandey",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011034": [
-    "Harsh",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011035": [
-    "Harshit Trivedi",
-    "B.Tech CE • Sec-A",
-    "P1/T1"
-  ],
-  "2026011036": [
-    "Kaushlesh Kumar Shukla",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011037": [
-    "Kumari Sapna Singh",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011038": [
-    "Mayank Choudhary",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011039": [
-    "Naveen Prakash Mall",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011040": [
-    "Nikhil Sahu",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011041": [
-    "Nitin Kumar Gond",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011042": [
-    "Nitin Kumar Pandey",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011043": [
-    "Prakhar Pandey",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011044": [
-    "Prakhar Patel",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011045": [
-    "Pramjeet Singh Yadav",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011046": [
-    "Prasoon Yadav",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011047": [
-    "Prateek Shukla",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011048": [
-    "Priyambada Pandey",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011049": [
-    "Rajat Gupta",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011050": [
-    "Rajveer Singh",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011051": [
-    "Rakesh Kumar",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011052": [
-    "Ram Prakash Mishra",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011053": [
-    "Ritesh Kumar",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011054": [
-    "Riya Yadav",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011055": [
-    "Rohan Rajdhan",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011056": [
-    "Rudransh Chaudhary",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011057": [
-    "Sachin Rajbhar",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011058": [
-    "Shashank",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011059": [
-    "Shashwat Mishra",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011060": [
-    "Shaurya Tiwari",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011061": [
-    "Shivangi Gupta",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011062": [
-    "Shivanshi",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011063": [
-    "Shivendra Maurya",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011064": [
-    "Shoury Verma",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011065": [
-    "Shreesh Tripathi",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011066": [
-    "Tanish Gangwar",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011067": [
-    "Tanu Singh",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011068": [
-    "Vikash Vaibhav",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026011069": [
-    "Vivek Kumar",
-    "B.Tech CE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021001": [
-    "Aaditya Srivastava",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021002": [
-    "Aakarsh Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021003": [
-    "Abhishek Kumar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021004": [
-    "Adarsh Kishan Bhai Patel",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021005": [
-    "Akash Kumar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021006": [
-    "Aman Maddhesiya",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021007": [
-    "Aman Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021008": [
-    "Aman Yadav",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021009": [
-    "Amit Kumar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021010": [
-    "Ankita Tiwari",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021011": [
-    "Anmol Gupta",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021012": [
-    "Annu Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021013": [
-    "Anuj Kumar Yadav",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021014": [
-    "Anurag",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021015": [
-    "Arun Pratap Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021016": [
-    "Aryan Soni",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021017": [
-    "Ashish Kumar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021018": [
-    "Ashutosh Gupta",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021019": [
-    "Ashutosh Tiwari",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021020": [
-    "Ashwani Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021021": [
-    "Atul",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021022": [
-    "Ayush Raj",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021023": [
-    "Ayushi Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021024": [
-    "Ayushmaan Tiwari",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021025": [
-    "Chandra Vijay Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021026": [
-    "Dev Kumar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021027": [
-    "Dhirendra Kumar Tripathi",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021028": [
-    "Dipesh Kumar Maurya",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021029": [
-    "Divyansh Kumar Jaiswar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021030": [
-    "Harikesh Kumar",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021031": [
-    "Harshit Kushwaha",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021032": [
-    "Ishant Kumar Rai",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021033": [
-    "Jitendra Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021034": [
-    "Kaira Singh",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021035": [
-    "Kanak Ranjan",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021036": [
-    "Krishna Kumar Dubey",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021037": [
-    "Kushagra Narayan",
-    "B.Tech CSE • Sec-A",
-    "P1/T1"
-  ],
-  "2026021038": [
-    "Mayank Kumar",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021039": [
-    "Nidhi",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021040": [
-    "Nirali Mishra",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021041": [
-    "Nishant Srivastava",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021042": [
-    "Piyush Raj",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021043": [
-    "Prakhar Kumar Srivastava",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021044": [
-    "Prasun Singh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021045": [
-    "Randheer Kumar",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021046": [
-    "Rekha Yadav",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021047": [
-    "Rishabh Jangpangi",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021048": [
-    "Rishikesh Nandan",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021049": [
-    "Ritesh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021050": [
-    "Rudra Pratap Singh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021051": [
-    "Saksham Dubey",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021052": [
-    "Samrat Singh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021053": [
-    "Saptarshi Mishra",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021054": [
-    "Satyam Prajapati",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021055": [
-    "Shagun Shahi",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021056": [
-    "Shivam Kumar",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021057": [
-    "Shivam Kumar Prajapati",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021058": [
-    "Shivam Kumar Singh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021059": [
-    "Shivansh Kumar Tripathi",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021060": [
-    "Shivansh Mani Tripathi",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021061": [
-    "Shivanshu Bhardwaj",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021062": [
-    "Shobhit Singh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021063": [
-    "Shreshth Keshari",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021064": [
-    "Siddhant Srivastava",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021065": [
-    "Siddhartha Nishchal Baiswar",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021066": [
-    "Swati Singh",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021067": [
-    "Tanishk Soni",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021068": [
-    "Upasna",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021069": [
-    "Vanshika Varshney",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021070": [
-    "Vinayak Sharma",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021071": [
-    "Visal Kumar",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021072": [
-    "Vivaswan Tiwari",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021073": [
-    "Zaid",
-    "B.Tech CSE • Sec-A",
-    "P2/T2"
-  ],
-  "2026021101": [
-    "Aayush Kumar Mishra",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021102": [
-    "Abhishek Kumar",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021103": [
-    "Aditi Tripathi",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021104": [
-    "Aditya Kumar",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021105": [
-    "Aishwarya Kasaudhan",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021106": [
-    "Akanksha",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021107": [
-    "Alok Mathur",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021108": [
-    "Amit Verma",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021109": [
-    "Ankur Pandey",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021110": [
-    "Ansh Kumar Pal",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021111": [
-    "Anuj Dubey",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021112": [
-    "Anuradha Kumari",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021113": [
-    "Anushka Saxena",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021114": [
-    "Anushka Srivastava",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021115": [
-    "Anwita Gupta",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021116": [
-    "Arihant Jain",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021117": [
-    "Aryan Agarwal",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021118": [
-    "Aryan Srivastava",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021119": [
-    "Aryan Yadav",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021120": [
-    "Ashish Kharwar",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021121": [
-    "Ashutosh Kumar Maurya",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021122": [
-    "Ayushman Rajpoot",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021123": [
-    "Divyang",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021124": [
-    "Eklavya",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021125": [
-    "Hariom Gupta",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021126": [
-    "Harsh Gautam",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021127": [
-    "Harshit Singh",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021128": [
-    "Jayesh Pandey",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021129": [
-    "Kuldeep Kumar",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021130": [
-    "Lakshya Singh",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021131": [
-    "Lokesh Kumar Saini",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021132": [
-    "Manya Singh",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021133": [
-    "Mayank",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021134": [
-    "Mayank Verma",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021135": [
-    "Nagesh Yadav",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021136": [
-    "Naman Bhandari",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021137": [
-    "Navin",
-    "B.Tech CSE • Sec-B",
-    "P1/T1"
-  ],
-  "2026021138": [
-    "Neelesh Dwivedi",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021139": [
-    "Nikhil Kumar Maurya",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021140": [
-    "Nitesh Paswan",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021141": [
-    "Nitish Verma",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021142": [
-    "Pallavi Verma",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021143": [
-    "Piyush Arya",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021144": [
-    "Prabhat Singh",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021145": [
-    "Pranav Dhama",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021146": [
-    "Prateek",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021147": [
-    "Prince Kumar",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021148": [
-    "Prince Yadav",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021149": [
-    "Raghavendra Savita",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021150": [
-    "Ravi Kumar Singh",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021151": [
-    "Rishabh Dev Shukla",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021152": [
-    "Sachin Kumar",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021153": [
-    "Sachin Kumar Pal",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021154": [
-    "Sakshi Mishra",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021155": [
-    "Sandeep Kumar",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021156": [
-    "Shikhar Namdev",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021157": [
-    "Shirish Kashyap",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021158": [
-    "Shishir Pandey",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021159": [
-    "Shivam Gaur",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021160": [
-    "Shivam Kumar Jha",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021161": [
-    "Shivansh Tripathi",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021162": [
-    "Sudhanshu Singh",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021163": [
-    "Sudhansu",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021164": [
-    "Sudhir Chauhan",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021165": [
-    "Tanmay Bharti",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021166": [
-    "Tarun Gaurav",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021167": [
-    "Tejaswa Jaiswal",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021168": [
-    "Uplaksh Sharma",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021169": [
-    "Utkarsh Singh",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021170": [
-    "Vaibhav Dixit",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021171": [
-    "Vaibhav Pathak",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021172": [
-    "Vaibhav Tripathi",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021173": [
-    "Yashraj Prajapati",
-    "B.Tech CSE • Sec-B",
-    "P2/T2"
-  ],
-  "2026021201": [
-    "Aarchveer Singh",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021202": [
-    "Abhishek Singh",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021203": [
-    "Achyut Nath Tripathi",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021204": [
-    "Alakh Raj",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021205": [
-    "Anamika Gond",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021206": [
-    "Anchal",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021207": [
-    "Ankesh Kumar",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021208": [
-    "Anmol Pachauri",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021209": [
-    "Ansh Raj Srivastava",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021210": [
-    "Ansh Yadav",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021211": [
-    "Anshima Agnihotri",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021212": [
-    "Antra Pandey",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021213": [
-    "Anushka Kumari Verma",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021214": [
-    "Aparna Tiwari",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021215": [
-    "Aradhya Singh",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021216": [
-    "Arpit Chaudhary",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021217": [
-    "Arunesh Singh",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021218": [
-    "Aryaman Garg",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021219": [
-    "Aryan Singh",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021220": [
-    "Aryaveer Maitreya",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021221": [
-    "Atharv S Mishra",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021222": [
-    "Atul Chaudhary",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021223": [
-    "Atul Yadav",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021224": [
-    "Ayush Kumar",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021225": [
-    "Ayush Pal",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021226": [
-    "Ayush Rajpoot",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021227": [
-    "Disha Dhuliya",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021228": [
-    "Divyansh Mani Tiwari",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021229": [
-    "Divyanshu Singh",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021230": [
-    "Gaurav Kanaujiya",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021231": [
-    "Gaurish Kumar Soni",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021232": [
-    "Himanshu Kumar",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021233": [
-    "Kartik Sharma",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021234": [
-    "Khushboo Yadav",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021235": [
-    "Kuldeep Kumar",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021236": [
-    "Lakshay Sharma",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021237": [
-    "Manu Choudhary",
-    "B.Tech CSE • Sec-C",
-    "P1/T1"
-  ],
-  "2026021238": [
-    "Mohd Aali Salman",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021239": [
-    "Nikunj Jain",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021240": [
-    "Nirbhay Kumar Gautam",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021241": [
-    "Nitya Tripathi",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021242": [
-    "Piyush Kumar",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021243": [
-    "Prafull Rai",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021244": [
-    "Prince Varma",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021245": [
-    "Priyanshu Maurya",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021246": [
-    "Pulkit Mishra",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021247": [
-    "Raj Jaiswal",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021248": [
-    "Rohit Kumar",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021249": [
-    "Saksham Jaiswal",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021250": [
-    "Sameer Patel",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021251": [
-    "Satyam Tiwari",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021252": [
-    "Shaswat Tiwari",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021253": [
-    "Shaurya Gupta",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021254": [
-    "Shivam Kumar",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021255": [
-    "Shivansh Singh",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021256": [
-    "Shivendra Kumar",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021257": [
-    "Shrey Agarwal",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021258": [
-    "Shreyash Trivedi",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021259": [
-    "Shubham Shukla",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021260": [
-    "Sristy Shah",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021261": [
-    "Sumit Gupta",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021262": [
-    "Tanish Patel",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021263": [
-    "Ujjawal Tripathi",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021264": [
-    "Utkarsh Gupta",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021265": [
-    "Utsav Singh",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021266": [
-    "Vibhavari Patel",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021267": [
-    "Vidhu Chaitanya",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021268": [
-    "Virat Singh",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021269": [
-    "Vishal Verma",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021270": [
-    "Yahvi Mohan",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021271": [
-    "Yash Jha",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021272": [
-    "Yashi Tiwari",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021273": [
-    "Yuvraj Kumar",
-    "B.Tech CSE • Sec-C",
-    "P2/T2"
-  ],
-  "2026021301": [
-    "Abhyuday Singh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021302": [
-    "Aditya Kumar Dubey",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021303": [
-    "Amaan Raza Khan",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021304": [
-    "Ankit Kumar Kasaudhan",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021305": [
-    "Ankit Sonkar",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021306": [
-    "Ankita Kumari Dabgar",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021307": [
-    "Anuj Sonker",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021308": [
-    "Anupam Kumar",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021309": [
-    "Arpit Sinha",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021310": [
-    "Ashwani Pal",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021311": [
-    "Ashwani Singh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021312": [
-    "Avani Gupta",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021313": [
-    "Avinay Kumar",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021314": [
-    "Ayush Mishra",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021315": [
-    "Ayush Singh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021316": [
-    "Chetna Singh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021317": [
-    "Deepak Katheria",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021318": [
-    "Devarshi Gupta",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021319": [
-    "Diksha Kumari",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021320": [
-    "Divyanshi Kumari",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021321": [
-    "Epshita Somani",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021322": [
-    "Gargi Singh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021323": [
-    "Gurman Kaur",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021324": [
-    "Hardik Yadav",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021325": [
-    "Harshit Chaurasiya",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021326": [
-    "Harshit Pal",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021327": [
-    "Ira Utkarsh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021328": [
-    "Irfan Alam",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021329": [
-    "Kartikey Dhiman",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021330": [
-    "Kartikeya Singh",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021331": [
-    "Kashish Rajput",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021332": [
-    "Kavish Kanaujia",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021333": [
-    "Kisalay Kushawaha",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021334": [
-    "Kishan Kumar",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021335": [
-    "Kishan Kushavaha",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021336": [
-    "Krishna Narayan Tripathi",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021337": [
-    "Lakshay Verma",
-    "B.Tech CSE • Sec-D",
-    "P1/T1"
-  ],
-  "2026021338": [
-    "Misthi Jaiswal",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021339": [
-    "Neelesh Singh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021340": [
-    "Piyush Mishra",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021341": [
-    "Pragya Gupta",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021342": [
-    "Prakhar Tripathi",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021343": [
-    "Prashant Mishra",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021344": [
-    "Priyanshu Tiwari",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021345": [
-    "Rajveer Singh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021346": [
-    "Riddhima Omar",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021347": [
-    "Sakshi Bhardwaj",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021348": [
-    "Samarth Rastogi",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021349": [
-    "Satakshi Singh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021350": [
-    "Shalu",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021351": [
-    "Shashwat",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021352": [
-    "Shikha",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021353": [
-    "Shivam Shukla",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021354": [
-    "Shivangi Singh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021355": [
-    "Shivank Chaudhary",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021356": [
-    "Shivanshu Yadav",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021357": [
-    "Shivvendra Kumar",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021358": [
-    "Shraddha Gupta",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021359": [
-    "Shreya Singh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021360": [
-    "Shruti Shukla",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021361": [
-    "Sudhanshu Srivastava",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021362": [
-    "Swarnim Negi",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021363": [
-    "Swayash Jharkharia",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021364": [
-    "Taresh Mittal",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021365": [
-    "Umesh Kumar",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021366": [
-    "Utkarsh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021367": [
-    "Utkarsh Dubey",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021368": [
-    "Utkarsh Singh",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021369": [
-    "Vaibhav Kumar",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021370": [
-    "Vaijnath Yadav",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021371": [
-    "Vikash Yadav",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021372": [
-    "Vipin Gond",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026021373": [
-    "Vivek Singh Rathore",
-    "B.Tech CSE • Sec-D",
-    "P2/T2"
-  ],
-  "2026031001": [
-    "Aadarsh Chandrashekhar Prasad",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031002": [
-    "Abhigyan Pratap Singh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031003": [
-    "Abhijeet Pathak",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031004": [
-    "Abhiraj Shukla",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031005": [
-    "Aditya Patel",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031006": [
-    "Aman Gupta",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031007": [
-    "Annya",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031008": [
-    "Anshumaan Mishra",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031009": [
-    "Anshuman Pandey",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031010": [
-    "Anurag Singh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031011": [
-    "Anvesh Singh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031012": [
-    "Arshdeep",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031013": [
-    "Aryan Raj",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031014": [
-    "Aryan Yadav",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031015": [
-    "Ashutosh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031016": [
-    "Atharv Awasthi",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031017": [
-    "Ayush Gautam",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031018": [
-    "Ayush Shukla",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031019": [
-    "Bajarangi Yadav",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031020": [
-    "Bhumi Tripathi",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031021": [
-    "Chandan Jaiswal",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031022": [
-    "Divya",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031023": [
-    "Divyansh Gupta",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031024": [
-    "Gyanendra Yadav",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031025": [
-    "Haripriya Kashyap",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031026": [
-    "Harsh Kumar Agrawal",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031027": [
-    "Harshita Singh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031028": [
-    "Jatin Kumar",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031029": [
-    "Jayant",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031030": [
-    "Jayant Baliyan",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031031": [
-    "Kiran Gond",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031032": [
-    "Kushagra Sharma",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031033": [
-    "Kushagra Singh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031034": [
-    "Kushal Kumar Singh",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031035": [
-    "Laranya Mittal",
-    "B.Tech EE • Sec-A",
-    "P1/T1"
-  ],
-  "2026031036": [
-    "Manish Yadav",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031037": [
-    "Namrata",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031038": [
-    "Nandini Tiwari",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031039": [
-    "Pranjal Dubey",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031040": [
-    "Prateek Srivastav",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031041": [
-    "Pratibha Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031042": [
-    "Pratyush Tripathi",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031043": [
-    "Priyansh Tiwari",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031044": [
-    "Rahul Sinha",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031045": [
-    "Rishabh Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031046": [
-    "Rishi Dwivedi",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031047": [
-    "Ritam Ghosh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031048": [
-    "Samayjeet Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031049": [
-    "Sana Fatima",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031050": [
-    "Satyam",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031051": [
-    "Shishil Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031052": [
-    "Shivam Kumar Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031053": [
-    "Shivam Mansingh Chauhan",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031054": [
-    "Shreyansh Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031055": [
-    "Siddharth Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031056": [
-    "Simran Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031057": [
-    "Sizan Ahmad",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031058": [
-    "Snehal Kumar Gupta",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031059": [
-    "Somya Singh Bhadoriya",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031060": [
-    "Sonu",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031061": [
-    "Subrat Chauhan",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031062": [
-    "Sudhanshu Kumar",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031063": [
-    "Sudheer Mishra",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031064": [
-    "Vaishnavi Mishra",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031065": [
-    "Vipul Chaubey",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031066": [
-    "Vishal Kumar",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031067": [
-    "Vishal Singh",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031068": [
-    "Vivek Kumar",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031069": [
-    "Vivek Yadav",
-    "B.Tech EE • Sec-A",
-    "P2/T2"
-  ],
-  "2026031101": [
-    "Aarushi Rawat",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031102": [
-    "Abhinav Patel",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031103": [
-    "Abhishek Maurya",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031104": [
-    "Adarsh Dubey",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031105": [
-    "Adarsh Pandey",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031106": [
-    "Aditya Dubey",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031107": [
-    "Ajit Kumar Yadav",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031108": [
-    "Akshat",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031109": [
-    "Akshat Gupta",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031110": [
-    "Akshat Shukla",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031111": [
-    "Akshita Mishra",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031112": [
-    "Aman Yadav",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031113": [
-    "Anant Singh",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031114": [
-    "Anjit Singh",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031115": [
-    "Ansh Uttam",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031116": [
-    "Anshul Pal",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031117": [
-    "Aradhana Agrahari",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031118": [
-    "Arif Ali",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031119": [
-    "Arsh Shukla",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031120": [
-    "Aryan Kumar Rao",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031121": [
-    "Ashish Kumar",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031122": [
-    "Ashish Kumar",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031123": [
-    "Ashutosh Pandey",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031124": [
-    "Ashwin Nath Pal",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031125": [
-    "Asmit",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031126": [
-    "Avinash Yadav",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031127": [
-    "Ayush Maan Singh",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031128": [
-    "Deeksha Singh",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031129": [
-    "Deepanshu Goel",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031130": [
-    "Devanshu Raj",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031131": [
-    "Divyanshu Chaudhary",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031132": [
-    "Gaurav Pandey",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031133": [
-    "Govind Gautam",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031134": [
-    "Harsh Kesharwani",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031135": [
-    "Jayveer Singh",
-    "B.Tech EE • Sec-B",
-    "P1/T1"
-  ],
-  "2026031136": [
-    "Karan Pratap Yadav",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031137": [
-    "Kartik Gupta",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031138": [
-    "Krishna Kant Saroj",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031139": [
-    "Krishna Pratap Singh",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031140": [
-    "Krishna Singh",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031141": [
-    "Kumar Shubhanshu",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031142": [
-    "Kunwar Manish Adarsh",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031143": [
-    "Lakhan Yadav",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031144": [
-    "Nitish Kumar Yadav",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031145": [
-    "Parth Pandey",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031146": [
-    "Prakhar Shukla",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031147": [
-    "Prateek Yadav",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031148": [
-    "Prince Chauhan",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031149": [
-    "Priya Yadav",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031150": [
-    "Rajat Jaiswal",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031151": [
-    "Ridhima Tripathi",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031152": [
-    "Rishu Raj",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031153": [
-    "Riya Mishra",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031154": [
-    "Sah Swetakumari Bijay",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031155": [
-    "Santosh Kumar",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031156": [
-    "Satvik Shukla",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031157": [
-    "Saurav Yadav",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031158": [
-    "Shani",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031159": [
-    "Shashank Singh",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031160": [
-    "Shivansh Singh",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031161": [
-    "Shreya Tiwari",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031162": [
-    "Shrishti Sahu",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031163": [
-    "Somya Tiwari",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031164": [
-    "Sumit Kumar",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031165": [
-    "Swapnil",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031166": [
-    "Tashu Gautam",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031167": [
-    "Vandeep Singh Nihal",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031168": [
-    "Vedansh Pandey",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026031169": [
-    "Yadav Nikhil Kumar",
-    "B.Tech EE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041001": [
-    "Aaditya Sharma",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041002": [
-    "Aaryan Kumar Rao",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041003": [
-    "Abhay Raj Gupta",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041004": [
-    "Abhinav Savita",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041005": [
-    "Abhinesh Kumar",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041006": [
-    "Abhyuday Singh",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041007": [
-    "Adarsh Mishra",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041008": [
-    "Aditi Singh",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041009": [
-    "Aditya Kesarwani",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041010": [
-    "Aditya Narayan Yadav",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041011": [
-    "Aditya Saraswat",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041012": [
-    "Aditya Sharma",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041013": [
-    "Ajay Kumar Gupta",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041014": [
-    "Akash Yadav",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041015": [
-    "Amish Mishra",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041016": [
-    "Ananya Arya",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041017": [
-    "Ansh Nigam",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041018": [
-    "Ansh Sharma",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041019": [
-    "Anurag Yadav",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041020": [
-    "Arpit Kumar",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041021": [
-    "Aryan Pratap Singh",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041022": [
-    "Aryan Upadhyay",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041023": [
-    "Ashish Kumar",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041024": [
-    "Atharva Mishra",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041025": [
-    "Atul Gangwar",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041026": [
-    "Avika Kharwar",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041027": [
-    "Chandramauli Rathor",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041028": [
-    "Deepanker Rao",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041029": [
-    "Deepika Vishwakarma",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041030": [
-    "Dhwaj Gaur",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041031": [
-    "Ishan Shukla",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041032": [
-    "Janshi",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041033": [
-    "Kratika Singhal",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041034": [
-    "Krishna",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041035": [
-    "Kundan Chaurasiya",
-    "B.Tech ECE • Sec-A",
-    "P1/T1"
-  ],
-  "2026041036": [
-    "Manya Singh",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041037": [
-    "Mohit Mishra",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041038": [
-    "Nitin Kumar",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041039": [
-    "Pankaj Yadav",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041040": [
-    "Piyush Bhardwaj",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041041": [
-    "Piyush Kumar",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041042": [
-    "Prachi Kumari",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041043": [
-    "Pradyumna Pandey",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041044": [
-    "Prakhar Chaturvedi",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041045": [
-    "Prakhar Pal",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041046": [
-    "Prince Kumar",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041047": [
-    "Rajneesh Yadav",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041048": [
-    "Riya Verma",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041049": [
-    "Rohit Singh",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041050": [
-    "Sagarika Singh",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041051": [
-    "Sajal Pal",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041052": [
-    "Sakshi Tripathi",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041053": [
-    "Sarvesh Kumar Verma",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041054": [
-    "Shabnoor",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041055": [
-    "Shivam Kannojiya",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041056": [
-    "Shivansh Tiwari",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041057": [
-    "Shouryaditya Prakash Pandey",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041058": [
-    "Shreya Tiwari",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041059": [
-    "Suryansh Kaithwas",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041060": [
-    "Swara Pandey",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041061": [
-    "Swastik Tripathi",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041062": [
-    "Tanisha Chauhan",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041063": [
-    "Trisha Singh",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041064": [
-    "Utkarsh Gautam",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041065": [
-    "Utkarsh Tripathi",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041066": [
-    "Vinod Kumar",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041067": [
-    "Vishu Yadav",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041068": [
-    "Yash Chaurasia",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041069": [
-    "Yuvraj Singh",
-    "B.Tech ECE • Sec-A",
-    "P2/T2"
-  ],
-  "2026041101": [
-    "Aadvait Kashyap",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041102": [
-    "Aaryan Singh",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041103": [
-    "Abhay Gupta",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041104": [
-    "Abhinav Yadav",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041105": [
-    "Abhinay Kumar Singh",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041106": [
-    "Adarsh Pandey",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041107": [
-    "Aditya Chauhan",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041108": [
-    "Aditya Yadav",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041109": [
-    "Agrim Shukla",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041110": [
-    "Alok Kumar",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041111": [
-    "Alok Kumar Priyadarshi",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041112": [
-    "Aman Gupta",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041113": [
-    "Amrit Kumar Gond",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041114": [
-    "Amrita",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041115": [
-    "Ankit Yadav",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041116": [
-    "Anvay Pratap Singh",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041117": [
-    "Aryan Arora",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041118": [
-    "Aryan Das",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041119": [
-    "Ashutosh Singh",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041120": [
-    "Ayush Singh",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041121": [
-    "Bharat Patel",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041122": [
-    "Brijendra Pratap",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041123": [
-    "Chandra Suraj",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041124": [
-    "Charchit Dixit",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041125": [
-    "Dhruv Kaushik",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041126": [
-    "Divyanshu Yadav",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041127": [
-    "Gautam Kanishk",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041128": [
-    "Gulshad Ansari",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041129": [
-    "Kanishka Gupta",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041130": [
-    "Kartik Rana",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041131": [
-    "Mayank Singh",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041132": [
-    "Natasha Gupta",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041133": [
-    "Nitin Kumar",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041134": [
-    "Pallavi Verma",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041135": [
-    "Pawan Kumar",
-    "B.Tech ECE • Sec-B",
-    "P1/T1"
-  ],
-  "2026041136": [
-    "Piyush Kumar Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041137": [
-    "Piyush Malviya",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041138": [
-    "Pranjal Upadhyay",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041139": [
-    "Pratiksha Tripathi",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041140": [
-    "Priyanshu Raj",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041141": [
-    "Renu",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041142": [
-    "Rishabh Kumar",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041143": [
-    "Rohan Kumar",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041144": [
-    "Saanvi Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041145": [
-    "Sachin Saini",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041146": [
-    "Sankalp Gupta",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041147": [
-    "Sanskriti Srivastava",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041148": [
-    "Saurav Kumar",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041149": [
-    "Shashwat Sachan",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041150": [
-    "Shiv Shankar Jaiswal",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041151": [
-    "Shivam Tripathi",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041152": [
-    "Shivansh Gupta",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041153": [
-    "Shivanshu Tiwari",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041154": [
-    "Shivendra Pratap Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041155": [
-    "Shivendra Vikram Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041156": [
-    "Shourya Gupta",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041157": [
-    "Shubham Agrahari",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041158": [
-    "Shubhangini Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041159": [
-    "Siddhant Shivam",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041160": [
-    "Siddhi Agrawal",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041161": [
-    "Sunny Kannaujiya",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041162": [
-    "Tanuj Rana",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041163": [
-    "Tushar Raj",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041164": [
-    "Utkarsh Kumar",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041165": [
-    "Utkarsh Tiwari",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041166": [
-    "Uttara Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041167": [
-    "Vishwas Kasera",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041168": [
-    "Yatharth Singh Divya",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041169": [
-    "Yuvraj Singh",
-    "B.Tech ECE • Sec-B",
-    "P2/T2"
-  ],
-  "2026041201": [
-    "Aaditya Kumar Yadav",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041202": [
-    "Aarin Sharma",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041203": [
-    "Adarsh Kannojiya",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041204": [
-    "Aditi Mishra",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041205": [
-    "Aditya Singh",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041206": [
-    "Aftab Siddiqui",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041207": [
-    "Aman Kumar Gupta",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041208": [
-    "Aman Yadav",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041209": [
-    "Amit Kishore",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041210": [
-    "Amit Kumar",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041211": [
-    "Aniket Kumar",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041212": [
-    "Anjali Kumari",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041213": [
-    "Anshuman Singh",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041214": [
-    "Anuj Kulshrestha",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041215": [
-    "Anuj Mishra",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041216": [
-    "Anupriya Singh",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041217": [
-    "Anurag Yadav",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041218": [
-    "Anushka Singh",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041219": [
-    "Arpit Singh",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041220": [
-    "Arpit Singh",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041221": [
-    "Ashutosh Prakash",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041222": [
-    "Ayush Kumar",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041223": [
-    "Ayush Yadav",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041224": [
-    "Devansh Jain",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041225": [
-    "Devashish Mishra",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041226": [
-    "Harsh Kumar Nandi",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041227": [
-    "Harsh Tiwari",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041228": [
-    "Harshit Vishwakarma",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041229": [
-    "Himansu Yadav",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041230": [
-    "Indrajeet Prajapati",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041231": [
-    "Ishaan Gupta",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041232": [
-    "Jayan Poddar",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041233": [
-    "Kapil Dev",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041234": [
-    "Kushagra Mohan Gangwar",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041235": [
-    "Madhur Shukla",
-    "B.Tech ECE • Sec-C",
-    "P1/T1"
-  ],
-  "2026041236": [
-    "Megha Gupta",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041237": [
-    "Mukti Narayan Prajapati",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041238": [
-    "Naman Som",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041239": [
-    "Nilansh Tiwari",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041240": [
-    "Nirbhay Kumar Verma",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041241": [
-    "Nisha",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041242": [
-    "Nitin Kumar Singh",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041243": [
-    "Om Srivastav",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041244": [
-    "Piyush Sahu",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041245": [
-    "Prakhar Shukla",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041246": [
-    "Pranjal Rastogi",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041247": [
-    "Pranjali",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041248": [
-    "Pratyush Kartik",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041249": [
-    "Preetansh Tripathi",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041250": [
-    "Prince Kumar Patel",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041251": [
-    "Priyanshu Jaiswar",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041252": [
-    "Priyanshu Verma",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041253": [
-    "Ravi Kumar",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041254": [
-    "Richa Choudhary",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041255": [
-    "Sachchidanand Gautam",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041256": [
-    "Satyam Gaud",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041257": [
-    "Shivkaran",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041258": [
-    "Shreya Yadav",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041259": [
-    "Shristi Maurya",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041260": [
-    "Shriyanshi Singh",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041261": [
-    "Shriyanshi Srivastava",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041262": [
-    "Shubham Singh Kushwaha",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041263": [
-    "Sneha Paswan",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041264": [
-    "Sneha Singh",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041265": [
-    "Sudhir Gupta",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041266": [
-    "Tarun Kumar Bharati",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041267": [
-    "Vaishno Kumari",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041268": [
-    "Vikrant",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041269": [
-    "Yashika Singh",
-    "B.Tech ECE • Sec-C",
-    "P2/T2"
-  ],
-  "2026041301": [
-    "Aaditya",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041302": [
-    "Aanjaney Singh",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041303": [
-    "Aastha Gupta",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041304": [
-    "Abhay Srivastava",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041305": [
-    "Abhinav Mathur",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041306": [
-    "Abhishek Shukla",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041307": [
-    "Ajay Sharma",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041308": [
-    "Ajay Tiwari",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041309": [
-    "Akanksha Gautam",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041310": [
-    "Amit Kumar Yadav",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041311": [
-    "Anamika Jaiswal",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041312": [
-    "Anoop Singh",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041313": [
-    "Anshika Srivastava",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041314": [
-    "Arsh Raj",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041315": [
-    "Arush Dubey",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041316": [
-    "Arya Srivastav",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041317": [
-    "Aryan Chakrawarti",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041318": [
-    "Aryan Singh",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041319": [
-    "Asmit Chaturvedi",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041320": [
-    "Avneesh Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041321": [
-    "Ayush Chauhan",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041322": [
-    "Ayush Singh",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041323": [
-    "Ayush Singh",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041324": [
-    "Ayush Vaishya",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041325": [
-    "Divyansh Swaroop",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041326": [
-    "Divyansh Yadav",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041327": [
-    "Gaurav Kushvaha",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041328": [
-    "Gauri Gupta",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041329": [
-    "Harsh Gupta",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041330": [
-    "Himanshu Agrawal",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041331": [
-    "Himanshu Mishra",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041332": [
-    "Ku Palak",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041333": [
-    "Mayank Kumar Gupta",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041334": [
-    "Mrigank Shekhar Awasthi",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041335": [
-    "Naincy Jha",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P1/T1"
-  ],
-  "2026041336": [
-    "Nikhil Singh Senger",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041337": [
-    "Payal Singh",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041338": [
-    "Piyush Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041339": [
-    "Piyush Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041340": [
-    "Pradyuman Singh Gautam",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041341": [
-    "Pranav Chaurasia",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041342": [
-    "Pranav Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041343": [
-    "Pranshu Rathaur",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041344": [
-    "Preet Suri",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041345": [
-    "Rahul Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041346": [
-    "Rahul Kumar Gond",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041347": [
-    "Rajat Pratap",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041348": [
-    "Raunak Verma",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041349": [
-    "Rishabh Raj",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041350": [
-    "Sameeksha",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041351": [
-    "Sangam Yadav",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041352": [
-    "Sarvagya Tiwari",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041353": [
-    "Satyam Maurya",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041354": [
-    "Saurabh Mishra",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041355": [
-    "Shagun Upadhyay",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041356": [
-    "Shashi Prakash Kushwaha",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041357": [
-    "Shivika Kevre",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041358": [
-    "Shourya Srivastava",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041359": [
-    "Shreyansh Bharti",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041360": [
-    "Srishti Maurya",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041361": [
-    "Sudhanshu Tripathi",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041362": [
-    "Tushar Anand",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041363": [
-    "Tushit Mishra",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041364": [
-    "Umang Kashyap",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041365": [
-    "Utkarsh Verma",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041366": [
-    "Vaibhavi Shukla",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041367": [
-    "Vivek Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041368": [
-    "Yash Rai",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026041369": [
-    "Yatendra Kumar",
-    "B.Tech ECE(IOT) • Sec-A",
-    "P2/T2"
-  ],
-  "2026051001": [
-    "Abhay Sharma",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051002": [
-    "Abhinav",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051003": [
-    "Abhinav Pandey",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051004": [
-    "Abhishek Kumar",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051005": [
-    "Adarsh Verma",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051006": [
-    "Aishwarya Singh",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051007": [
-    "Ajitesh Bakshi",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051008": [
-    "Akshat Goyal",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051009": [
-    "Archit Anil",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051010": [
-    "Aryan Singh",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051011": [
-    "Ashutosh Kumar Gond",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051012": [
-    "Ashutosh Pal",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051013": [
-    "Ayush",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051014": [
-    "Ayush Kumar Pandey",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051015": [
-    "Ayushman Singh",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051016": [
-    "Chaitanya Gupta",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051017": [
-    "Chandan Yadav",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051018": [
-    "Devansh Yadav",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051019": [
-    "Divyansh Jaiswal",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051020": [
-    "Divyanshu Singh",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051021": [
-    "Dvij Gupta",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051022": [
-    "Gaurav Mishra",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051023": [
-    "Harshit Gupta",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051024": [
-    "Honey Kashyap",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051025": [
-    "Kanishk Patel",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051026": [
-    "Kapil Singh Sengar",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051027": [
-    "Krishna Singh",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051028": [
-    "Krishna Vishwakarma",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051029": [
-    "Kunwar Atharva Srivastava",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051030": [
-    "Lavkush",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051031": [
-    "Laxmi Shukla",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051032": [
-    "Madhur Kumar",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051033": [
-    "Manish Gupta",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051034": [
-    "Navneet Nishad",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051035": [
-    "Nikhil Gurjar",
-    "B.Tech ME • Sec-A",
-    "P1/T1"
-  ],
-  "2026051036": [
-    "Nikhil Sirohi",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051037": [
-    "Omvir",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051038": [
-    "Prabal Singh",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051039": [
-    "Pratham Singh",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051040": [
-    "Prince Nishad",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051041": [
-    "Pritam Kumar",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051042": [
-    "Priyanshu Prajapati",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051043": [
-    "Raj Kumar Gupta",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051044": [
-    "Raj Mishra",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051045": [
-    "Rohit Baliyan",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051046": [
-    "Rudra Rai",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051047": [
-    "Sahil Jaiswal",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051048": [
-    "Saket Srivastav",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051049": [
-    "Sakshi Pandey",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051050": [
-    "Sanjeev Kumar",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051051": [
-    "Saransh Patel",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051052": [
-    "Satyam Kashyap",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051053": [
-    "Satyam Kumar",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051054": [
-    "Satyam Mishra",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051055": [
-    "Shaurya Bhatt",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051056": [
-    "Shivansh Mishra",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051057": [
-    "Shivoy Mishra",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051058": [
-    "Shreya Raj Gautam",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051059": [
-    "Shreyash Mishra",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051060": [
-    "Sohan Lal Kanojiya",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051061": [
-    "Suryansh Kasaudhan",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051062": [
-    "Swastik Jain",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051063": [
-    "Trisha Ranjan",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051064": [
-    "Udbhav Tiwari",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051065": [
-    "Vaibhav",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051066": [
-    "Vishesh Rai",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051067": [
-    "Vivek Maury",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051068": [
-    "Vivek Sahani",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051069": [
-    "Vivek Yadav",
-    "B.Tech ME • Sec-A",
-    "P2/T2"
-  ],
-  "2026051101": [
-    "Aayush Mishra",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051102": [
-    "Abhay Gupta",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051103": [
-    "Aditya Gupta",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051104": [
-    "Aditya Gupta",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051105": [
-    "Aditya Kumar",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051106": [
-    "Aditya Kumar Singh",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051107": [
-    "Aditya Singh",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051108": [
-    "Aditya Singh",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051109": [
-    "Akshat",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051110": [
-    "Alok Kumar",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051111": [
-    "Aman Verma",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051112": [
-    "Aneet Gupta",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051113": [
-    "Arun Kumar Paswan",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051114": [
-    "Ashutosh Mishra",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051115": [
-    "Atul Ji Upadhyay",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051116": [
-    "Ayush Kumar",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051117": [
-    "Ayush Kumar Singh",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051118": [
-    "Ayush Kumar Singh",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051119": [
-    "Deepak Paswan",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051120": [
-    "Divanshu Shivam",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051121": [
-    "Diwakar Tripathi",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051122": [
-    "Durgesh Singh",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051123": [
-    "Gaurav Kumar Gupta",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051124": [
-    "Harshit Kumar Prajapati",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051125": [
-    "Himanshu Deekshit",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051126": [
-    "Himanshu Yadav",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051127": [
-    "Jay Prakash Shukla",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051128": [
-    "Kartikey Shekhar",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051129": [
-    "Mahi Dwivedi",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051130": [
-    "Mukesh Kumar Prajapati",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051131": [
-    "Naitik Jaiswal",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051132": [
-    "Navya Mishra",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051133": [
-    "Nikhil Kumar",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051134": [
-    "Omkar Yadav",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051135": [
-    "Piyush Kumar Burnwal",
-    "B.Tech ME • Sec-B",
-    "P1/T1"
-  ],
-  "2026051136": [
-    "Piyush Mishra",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051137": [
-    "Piyush Sagar",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051138": [
-    "Prakhar Verma",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051139": [
-    "Prakhar Srivastava",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051140": [
-    "Pranjal",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051141": [
-    "Prashant Yadav",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051142": [
-    "Priyanshu Yadav",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051143": [
-    "Puru Tripathi",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051144": [
-    "Raghav Vishwakarma",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051145": [
-    "Rajan Kumar Jha",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051146": [
-    "Rishi",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051147": [
-    "Rudra Pratap Singh",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051148": [
-    "Sachin Kumar",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051149": [
-    "Sadaf Naaz",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051150": [
-    "Sandeep Chaurasiya",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051151": [
-    "Sanjeev Rao",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051152": [
-    "Satvik Srivastava",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051153": [
-    "Satyam Kushwaha",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051154": [
-    "Shailendra Gautam",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051155": [
-    "Shakir Raza",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051156": [
-    "Shirish Chaudhary",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051157": [
-    "Shivansh Upadhya",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051158": [
-    "Shivanshi Singh",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051159": [
-    "Shourya Mishra",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051160": [
-    "Shraddha",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051161": [
-    "Shreyansh Srivastav",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051162": [
-    "Shwetank Tiwari",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051163": [
-    "Siddharth Srivastav",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051164": [
-    "Varnit Gupta",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051165": [
-    "Vinay Kumar Gond",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051166": [
-    "Vishal Kumar",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051167": [
-    "Vivek Kesharwani",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051168": [
-    "Yash Chaudhary",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026051169": [
-    "Yograj Sharma",
-    "B.Tech ME • Sec-B",
-    "P2/T2"
-  ],
-  "2026061001": [
-    "Abhinav Kumar Yadav",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061002": [
-    "Abhist Shukla",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061003": [
-    "Adarsh Jaiswal",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061004": [
-    "Aditi Chaurasiya",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061005": [
-    "Aditi Yadav",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061006": [
-    "Aditya Mishra",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061007": [
-    "Aditya Raj",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061008": [
-    "Akash Dwivedi",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061009": [
-    "Aman Chaudhary",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061010": [
-    "Amit Kumar",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061011": [
-    "Anant Yadav",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061012": [
-    "Anay Katiyar",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061013": [
-    "Ankit Kumar Yadav",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061014": [
-    "Anmol Srivastava",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061015": [
-    "Ansh Kumar",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061016": [
-    "Anshika Sen",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061017": [
-    "Anshika Shukla",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061018": [
-    "Anurag Singh",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061019": [
-    "Anushq Pandey",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061020": [
-    "Ark Bajpai",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061021": [
-    "Arya Dwivedi",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061022": [
-    "Arya Mishra",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061023": [
-    "Aryan Yadav",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061024": [
-    "Atul Kumar",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061025": [
-    "Ayush Kumar Mahato",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061026": [
-    "Devansh Jaiswal",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061027": [
-    "Devesh Tripathi",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061028": [
-    "Gavnish Saini",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061029": [
-    "Harsh Shastri",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061030": [
-    "Harshit Kumar Gautam",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061031": [
-    "Janvi Singh",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061032": [
-    "Jyoti Chaudhari",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061033": [
-    "Krishn Murari Chauhan",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061034": [
-    "Kumar Pranav Prakash",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061035": [
-    "Lucky Gupta",
-    "B.Tech CHE • Sec-A",
-    "P1/T1"
-  ],
-  "2026061036": [
-    "Madhumita Srivastava",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061037": [
-    "Mahanand Kumar",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061038": [
-    "Nida Khatoon",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061039": [
-    "Nitish Shukla",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061040": [
-    "Pranjal Baidyanath",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061041": [
-    "Pratima Gupta",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061042": [
-    "Pratyush Kumar Singh",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061043": [
-    "Prince",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061044": [
-    "Rajendra Narayan",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061045": [
-    "Raunak Singh",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061046": [
-    "Rudranshu Kumar Tiwari",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061047": [
-    "Sakshi Prajapati",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061048": [
-    "Samriddhi",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061049": [
-    "Sarvagya Srivastava",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061050": [
-    "Saurabh Kumar",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061051": [
-    "Shashank Patel",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061052": [
-    "Shashank Shekhar Chaudhary",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061053": [
-    "Shivam Pandey",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061054": [
-    "Shivansh Kumar Pandey",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061055": [
-    "Shorya Gupta",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061056": [
-    "Shrey Shaurya Thakur",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061057": [
-    "Shreya Singh",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061058": [
-    "Siddharth Singh",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061059": [
-    "Smriti Mishra",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061060": [
-    "Subhana Jameel",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061061": [
-    "Suraj Kumar Rai",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061062": [
-    "Suraj Maurya",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061063": [
-    "Swati Kushwaha",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061064": [
-    "Tasmiya Fatma",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061065": [
-    "Utkarsh Kumar",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061066": [
-    "Vansh Kumar",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061067": [
-    "Varun Goyal",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061068": [
-    "Vikas Chand Chaurasia",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026061069": [
-    "Yash Mishra",
-    "B.Tech CHE • Sec-A",
-    "P2/T2"
-  ],
-  "2026071001": [
-    "Abhay Yadav",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071002": [
-    "Abhishek Raj",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071003": [
-    "Aditi Kumari",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071004": [
-    "Aditya Agrahari",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071005": [
-    "Aditya Verma",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071006": [
-    "Akhilesh Kumar",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071007": [
-    "Alok Kumar",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071008": [
-    "Amit Pandey",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071009": [
-    "Anshul Yadav",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071010": [
-    "Anupam Gupta",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071011": [
-    "Anushka Tiwari",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071012": [
-    "Anvesh Sharma",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071013": [
-    "Arman Khan",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071014": [
-    "Arpit Patel",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071015": [
-    "Aryan Chaudhary",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071016": [
-    "Ashwin Kumar",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071017": [
-    "Aviral Singh",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071018": [
-    "Ayush Kumar",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071019": [
-    "Ayush Kumar Mishra",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071020": [
-    "Ayushi Tiwari",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071021": [
-    "Ayushman",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071022": [
-    "Deepak Bhatt",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071023": [
-    "Devansh",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071024": [
-    "Devesh Kumar Upadhyay",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071025": [
-    "Dishant Dubey",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071026": [
-    "Divyanshu Prajapati",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071027": [
-    "Gaurav Prajapati",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071028": [
-    "Himanshu Verma",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071029": [
-    "Ishu Kumar",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071030": [
-    "Jatin Bansal",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071031": [
-    "Jayanand",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071032": [
-    "Kavya Sharma",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071033": [
-    "Khushil Varshney",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071034": [
-    "Komal Singh",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071035": [
-    "Krishna Maheshwari",
-    "B.Tech IT • Sec-A",
-    "P1/T1"
-  ],
-  "2026071036": [
-    "Lavkush Kumar",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071037": [
-    "Manjesh",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071038": [
-    "Masoom Alam",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071039": [
-    "Mayank Sharma",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071040": [
-    "Mohammad Junaid Chaudhary",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071041": [
-    "Naman Barnwal",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071042": [
-    "Om Jee",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071043": [
-    "Palak Shukla",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071044": [
-    "Pari Gupta",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071045": [
-    "Pranjhal Pratap Singh",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071046": [
-    "Prashant Pandey",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071047": [
-    "Priyanka Shukla",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071048": [
-    "Priyanshu Arya",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071049": [
-    "Raj Gupta",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071050": [
-    "Rishi Krishna",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071051": [
-    "Rishita",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071052": [
-    "Rudranshu Pratap Singh",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071053": [
-    "Sahil Kumar",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071054": [
-    "Sai Kumar Tyagi",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071055": [
-    "Saksham Singh",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071056": [
-    "Saniya Kumari",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071057": [
-    "Saumya Maurya",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071058": [
-    "Shakaldeep Kumar",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071059": [
-    "Shashikant Gond",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071060": [
-    "Shivam Pratap Singh",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071061": [
-    "Shreyash",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071062": [
-    "Snehil Tripathi",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071063": [
-    "Srijal Kumari",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071064": [
-    "Sudhir",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071065": [
-    "Suhani Sonkar",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071066": [
-    "Sushant Kumar",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071067": [
-    "Swarit Kumar Singh",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071068": [
-    "Udit Kumar Barnwal",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071069": [
-    "Vinay Kumar Anand",
-    "B.Tech IT • Sec-A",
-    "P2/T2"
-  ],
-  "2026071101": [
-    "Aakash Singh",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071102": [
-    "Aanya Vishwakarma",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071103": [
-    "Abdul Samad",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071104": [
-    "Abhinav Verma",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071105": [
-    "Adarsh Gupta",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071106": [
-    "Akanksha Singh",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071107": [
-    "Aman Kumar Gupta",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071108": [
-    "Amit Kandu",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071109": [
-    "Anamika",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071110": [
-    "Ankita Rawat",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071111": [
-    "Ansh Verma",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071112": [
-    "Anshuman Mishra",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071113": [
-    "Antriksh Chaudhary",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071114": [
-    "Anushka Pal",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071115": [
-    "Arnav Prashant Adhau",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071116": [
-    "Arpit Kumar Gautam",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071117": [
-    "Arthanter Rathore",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071118": [
-    "Aryan Kumar Gupta",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071119": [
-    "Ashish Yadav",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071120": [
-    "Atharv Sharma",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071121": [
-    "Atma Prakash Pandey",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071122": [
-    "Aviral Tiwari",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071123": [
-    "Ayush Kumar",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071124": [
-    "Ayush Paswan",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071125": [
-    "Devansh Pandey",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071126": [
-    "Divyanka Prasad",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071127": [
-    "Divyanshu",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071128": [
-    "Harsh Agrawal",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071129": [
-    "Harsh Sachan",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071130": [
-    "Himanshu Singh",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071131": [
-    "Ishaan Singh",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071132": [
-    "Ishita Sharma",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071133": [
-    "Kaushal Kumar",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071134": [
-    "Kushagra Saxena",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071135": [
-    "Kushagra Upadhyay",
-    "B.Tech IT • Sec-B",
-    "P1/T1"
-  ],
-  "2026071136": [
-    "Luv Srivastava",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071137": [
-    "Manas Singh",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071138": [
-    "Manish Yadav",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071139": [
-    "Mohammad Ashraf",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071140": [
-    "Naitik Kanaujiya",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071141": [
-    "Naveen Kasaudhan",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071142": [
-    "Nilesh Kumar",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071143": [
-    "Nirbhay Kumar",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071144": [
-    "Parth Sahu",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071145": [
-    "Pragati Pal",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071146": [
-    "Pratyaksh Pandey",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071147": [
-    "Priyanshu Dubey",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071148": [
-    "Ravina Gupta",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071149": [
-    "Saksham Singh",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071150": [
-    "Saksham Tiwari",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071151": [
-    "Sakshi Srivastava",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071152": [
-    "Samridhi Tripathi",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071153": [
-    "Sarthak Singh",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071154": [
-    "Shailesh Kumar",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071155": [
-    "Shivam",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071156": [
-    "Shivam Chaubey",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071157": [
-    "Shivansh Singh Chandel",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071158": [
-    "Shraddha Singh",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071159": [
-    "Shreya Dharia",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071160": [
-    "Shubh Pandey",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071161": [
-    "Srashti Gupta",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071162": [
-    "Sunidh Kumar",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071163": [
-    "Swetika Srivastava",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071164": [
-    "Vansh Agarwal",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071165": [
-    "Vedanch Rai",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071166": [
-    "Vikash Sharma",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071167": [
-    "Vishal Singh",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071168": [
-    "Yash Sharma",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ],
-  "2026071169": [
-    "Yuvraj Singh",
-    "B.Tech IT • Sec-B",
-    "P2/T2"
-  ]
+  "2026011001": ["Aarav Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011002": ["Abhay Nandan Pandey", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011003": ["Abhinav Kumar", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011004": ["Abhishek Kumar", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011005": ["Adarsh Yadav", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011006": ["Aditi Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011007": ["Aishwary Chaubey", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011008": ["Alok Mishra", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011009": ["Aman Kumar Yadav", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011010": ["Aman Maurya", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011011": ["Ankit Chaudhary", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011012": ["Ankit Raj", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011013": ["Ankur Lal Chaurasia", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011014": ["Anshika Nigam", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011015": ["Anshu Kumar", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011016": ["Anubhav Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011017": ["Anuj Kesharwani", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011018": ["Anurag Sharma", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011019": ["Anushka Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011020": ["Arihant Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011021": ["Arpita Pandey", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011022": ["Arshit Goyal", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011023": ["Ashwika Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011024": ["Atul Kumar Maurya", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011025": ["Avneesh Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011026": ["Ayush Verma", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011027": ["Chahat Tiwari", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011028": ["Chitransh Mishra", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011029": ["Devansh Yadav", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011030": ["Dimpal Yadav", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011031": ["Divyansh Shukla", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011032": ["Divyansh Singh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011033": ["Ekta Pandey", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011034": ["Harsh", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011035": ["Harshit Trivedi", "B.Tech CE \u2022 Sec-A", "P1/T1"],
+  "2026011036": ["Kaushlesh Kumar Shukla", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011037": ["Kumari Sapna Singh", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011038": ["Mayank Choudhary", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011039": ["Naveen Prakash Mall", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011040": ["Nikhil Sahu", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011041": ["Nitin Kumar Gond", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011042": ["Nitin Kumar Pandey", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011043": ["Prakhar Pandey", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011044": ["Prakhar Patel", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011045": ["Pramjeet Singh Yadav", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011046": ["Prasoon Yadav", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011047": ["Prateek Shukla", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011048": ["Priyambada Pandey", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011049": ["Rajat Gupta", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011050": ["Rajveer Singh", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011051": ["Rakesh Kumar", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011052": ["Ram Prakash Mishra", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011053": ["Ritesh Kumar", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011054": ["Riya Yadav", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011055": ["Rohan Rajdhan", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011056": ["Rudransh Chaudhary", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011057": ["Sachin Rajbhar", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011058": ["Shashank", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011059": ["Shashwat Mishra", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011060": ["Shaurya Tiwari", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011061": ["Shivangi Gupta", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011062": ["Shivanshi", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011063": ["Shivendra Maurya", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011064": ["Shoury Verma", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011065": ["Shreesh Tripathi", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011066": ["Tanish Gangwar", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011067": ["Tanu Singh", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011068": ["Vikash Vaibhav", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011069": ["Vivek Kumar", "B.Tech CE \u2022 Sec-A", "P2/T2"],
+  "2026011101": ["Abhay Kumar", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011102": ["Abhinav Dixit", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011103": ["Abhinav Rai", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011104": ["Abhinav Yadav", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011105": ["Abhishek Kumar", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011106": ["Abhishek Vyas", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011107": ["Adamya Rai", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011108": ["Adarsh Prajapati", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011109": ["Adhyayan Prakash Dubey", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011110": ["Aditya Kumar", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011111": ["Aditya Singh", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011112": ["Aiswarye Tripathi", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011113": ["Amey Shekhar", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011114": ["Amit Kumar Gupta", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011115": ["Amrita Yadav", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011116": ["Anchal", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011117": ["Ankit Bindal", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011118": ["Ankit Chandra", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011119": ["Anuj Chauhan", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011120": ["Aradhya Shankar", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011121": ["Artik Verma", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011122": ["Aryan Yadav", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011123": ["Atharv Pal Suryavanshi", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011124": ["Atul Kumar Singh", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011125": ["Avnish Yadav", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011126": ["Ayan Abbas", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011127": ["Ayush Goswami", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011128": ["Ayush Jaiswal", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011129": ["Ayush Tripathi", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011130": ["Dipesh Gupta", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011131": ["Divyansh Yadav", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011132": ["Divyanshu Sharma", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011133": ["Geetanjali", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011134": ["Gopal Krishna", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011135": ["Harsh Deep Singh Yadav", "B.Tech CE \u2022 Sec-B", "P1/T1"],
+  "2026011136": ["Harsh Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011137": ["Harsh Vardhan Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011138": ["Harshit Kumar Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011139": ["Himanshi Gupta", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011140": ["Jovita Tripathi", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011141": ["Kartikey Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011142": ["Naman Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011143": ["Navneet Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011144": ["Pragyankar Chandra", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011145": ["Prakhar Dhar Dubey", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011146": ["Pratishtha Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011147": ["Priyanshu Yadav", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011148": ["Ratnesh Kumar Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011149": ["Rudransh Shukla", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011150": ["Sameer Vishwakarma", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011151": ["Samriddhi Yadav", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011152": ["Sandeep Sharma", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011153": ["Sarthak Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011154": ["Sarvesh Yadav", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011155": ["Shashi Prakash", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011156": ["Shikha Gupta", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011157": ["Shikher Raghuvansh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011158": ["Shivam Kumar", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011159": ["Shivani Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011160": ["Shreyansh Shakya", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011161": ["Shyam Rauniyar", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011162": ["Suyash Tripathi", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011163": ["Tanushree Jaiswal", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011164": ["Ujjawal Kumar Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011165": ["Ujjwal Yadav", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011166": ["Vedansh Mishra", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011167": ["Vibhav Dev", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011168": ["Vishal Prajapati", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026011169": ["Vivekanand Singh", "B.Tech CE \u2022 Sec-B", "P2/T2"],
+  "2026021001": ["Aaditya Srivastava", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021002": ["Aakarsh Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021003": ["Abhishek Kumar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021004": ["Adarsh Kishan Bhai Patel", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021005": ["Akash Kumar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021006": ["Aman Maddhesiya", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021007": ["Aman Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021008": ["Aman Yadav", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021009": ["Amit Kumar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021010": ["Ankita Tiwari", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021011": ["Anmol Gupta", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021012": ["Annu Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021013": ["Anuj Kumar Yadav", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021014": ["Anurag", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021015": ["Arun Pratap Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021016": ["Aryan Soni", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021017": ["Ashish Kumar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021018": ["Ashutosh Gupta", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021019": ["Ashutosh Tiwari", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021020": ["Ashwani Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021021": ["Atul", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021022": ["Ayush Raj", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021023": ["Ayushi Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021024": ["Ayushmaan Tiwari", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021025": ["Chandra Vijay Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021026": ["Dev Kumar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021027": ["Dhirendra Kumar Tripathi", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021028": ["Dipesh Kumar Maurya", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021029": ["Divyansh Kumar Jaiswar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021030": ["Harikesh Kumar", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021031": ["Harshit Kushwaha", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021032": ["Ishant Kumar Rai", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021033": ["Jitendra Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021034": ["Kaira Singh", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021035": ["Kanak Ranjan", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021036": ["Krishna Kumar Dubey", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021037": ["Kushagra Narayan", "B.Tech CSE \u2022 Sec-A", "P1/T1"],
+  "2026021038": ["Mayank Kumar", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021039": ["Nidhi", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021040": ["Nirali Mishra", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021041": ["Nishant Srivastava", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021042": ["Piyush Raj", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021043": ["Prakhar Kumar Srivastava", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021044": ["Prasun Singh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021045": ["Randheer Kumar", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021046": ["Rekha Yadav", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021047": ["Rishabh Jangpangi", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021048": ["Rishikesh Nandan", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021049": ["Ritesh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021050": ["Rudra Pratap Singh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021051": ["Saksham Dubey", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021052": ["Samrat Singh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021053": ["Saptarshi Mishra", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021054": ["Satyam Prajapati", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021055": ["Shagun Shahi", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021056": ["Shivam Kumar", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021057": ["Shivam Kumar Prajapati", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021058": ["Shivam Kumar Singh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021059": ["Shivansh Kumar Tripathi", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021060": ["Shivansh Mani Tripathi", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021061": ["Shivanshu Bhardwaj", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021062": ["Shobhit Singh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021063": ["Shreshth Keshari", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021064": ["Siddhant Srivastava", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021065": ["Siddhartha Nishchal Baiswar", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021066": ["Swati Singh", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021067": ["Tanishk Soni", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021068": ["Upasna", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021069": ["Vanshika Varshney", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021070": ["Vinayak Sharma", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021071": ["Visal Kumar", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021072": ["Vivaswan Tiwari", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021073": ["Zaid", "B.Tech CSE \u2022 Sec-A", "P2/T2"],
+  "2026021101": ["Aayush Kumar Mishra", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021102": ["Abhishek Kumar", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021103": ["Aditi Tripathi", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021104": ["Aditya Kumar", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021105": ["Aishwarya Kasaudhan", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021106": ["Akanksha", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021107": ["Alok Mathur", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021108": ["Amit Verma", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021109": ["Ankur Pandey", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021110": ["Ansh Kumar Pal", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021111": ["Anuj Dubey", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021112": ["Anuradha Kumari", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021113": ["Anushka Saxena", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021114": ["Anushka Srivastava", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021115": ["Anwita Gupta", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021116": ["Arihant Jain", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021117": ["Aryan Agarwal", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021118": ["Aryan Srivastava", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021119": ["Aryan Yadav", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021120": ["Ashish Kharwar", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021121": ["Ashutosh Kumar Maurya", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021122": ["Ayushman Rajpoot", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021123": ["Divyang", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021124": ["Eklavya", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021125": ["Hariom Gupta", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021126": ["Harsh Gautam", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021127": ["Harshit Singh", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021128": ["Jayesh Pandey", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021129": ["Kuldeep Kumar", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021130": ["Lakshya Singh", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021131": ["Lokesh Kumar Saini", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021132": ["Manya Singh", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021133": ["Mayank", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021134": ["Mayank Verma", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021135": ["Nagesh Yadav", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021136": ["Naman Bhandari", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021137": ["Navin", "B.Tech CSE \u2022 Sec-B", "P1/T1"],
+  "2026021138": ["Neelesh Dwivedi", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021139": ["Nikhil Kumar Maurya", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021140": ["Nitesh Paswan", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021141": ["Nitish Verma", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021142": ["Pallavi Verma", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021143": ["Piyush Arya", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021144": ["Prabhat Singh", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021145": ["Pranav Dhama", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021146": ["Prateek", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021147": ["Prince Kumar", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021148": ["Prince Yadav", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021149": ["Raghavendra Savita", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021150": ["Ravi Kumar Singh", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021151": ["Rishabh Dev Shukla", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021152": ["Sachin Kumar", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021153": ["Sachin Kumar Pal", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021154": ["Sakshi Mishra", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021155": ["Sandeep Kumar", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021156": ["Shikhar Namdev", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021157": ["Shirish Kashyap", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021158": ["Shishir Pandey", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021159": ["Shivam Gaur", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021160": ["Shivam Kumar Jha", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021161": ["Shivansh Tripathi", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021162": ["Sudhanshu Singh", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021163": ["Sudhansu", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021164": ["Sudhir Chauhan", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021165": ["Tanmay Bharti", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021166": ["Tarun Gaurav", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021167": ["Tejaswa Jaiswal", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021168": ["Uplaksh Sharma", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021169": ["Utkarsh Singh", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021170": ["Vaibhav Dixit", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021171": ["Vaibhav Pathak", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021172": ["Vaibhav Tripathi", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021173": ["Yashraj Prajapati", "B.Tech CSE \u2022 Sec-B", "P2/T2"],
+  "2026021201": ["Aarchveer Singh", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021202": ["Abhishek Singh", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021203": ["Achyut Nath Tripathi", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021204": ["Alakh Raj", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021205": ["Anamika Gond", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021206": ["Anchal", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021207": ["Ankesh Kumar", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021208": ["Anmol Pachauri", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021209": ["Ansh Raj Srivastava", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021210": ["Ansh Yadav", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021211": ["Anshima Agnihotri", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021212": ["Antra Pandey", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021213": ["Anushka Kumari Verma", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021214": ["Aparna Tiwari", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021215": ["Aradhya Singh", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021216": ["Arpit Chaudhary", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021217": ["Arunesh Singh", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021218": ["Aryaman Garg", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021219": ["Aryan Singh", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021220": ["Aryaveer Maitreya", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021221": ["Atharv S Mishra", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021222": ["Atul Chaudhary", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021223": ["Atul Yadav", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021224": ["Ayush Kumar", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021225": ["Ayush Pal", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021226": ["Ayush Rajpoot", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021227": ["Disha Dhuliya", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021228": ["Divyansh Mani Tiwari", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021229": ["Divyanshu Singh", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021230": ["Gaurav Kanaujiya", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021231": ["Gaurish Kumar Soni", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021232": ["Himanshu Kumar", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021233": ["Kartik Sharma", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021234": ["Khushboo Yadav", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021235": ["Kuldeep Kumar", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021236": ["Lakshay Sharma", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021237": ["Manu Choudhary", "B.Tech CSE \u2022 Sec-C", "P1/T1"],
+  "2026021238": ["Mohd Aali Salman", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021239": ["Nikunj Jain", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021240": ["Nirbhay Kumar Gautam", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021241": ["Nitya Tripathi", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021242": ["Piyush Kumar", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021243": ["Prafull Rai", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021244": ["Prince Varma", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021245": ["Priyanshu Maurya", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021246": ["Pulkit Mishra", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021247": ["Raj Jaiswal", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021248": ["Rohit Kumar", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021249": ["Saksham Jaiswal", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021250": ["Sameer Patel", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021251": ["Satyam Tiwari", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021252": ["Shaswat Tiwari", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021253": ["Shaurya Gupta", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021254": ["Shivam Kumar", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021255": ["Shivansh Singh", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021256": ["Shivendra Kumar", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021257": ["Shrey Agarwal", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021258": ["Shreyash Trivedi", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021259": ["Shubham Shukla", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021260": ["Sristy Shah", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021261": ["Sumit Gupta", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021262": ["Tanish Patel", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021263": ["Ujjawal Tripathi", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021264": ["Utkarsh Gupta", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021265": ["Utsav Singh", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021266": ["Vibhavari Patel", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021267": ["Vidhu Chaitanya", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021268": ["Virat Singh", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021269": ["Vishal Verma", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021270": ["Yahvi Mohan", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021271": ["Yash Jha", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021272": ["Yashi Tiwari", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021273": ["Yuvraj Kumar", "B.Tech CSE \u2022 Sec-C", "P2/T2"],
+  "2026021301": ["Abhyuday Singh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021302": ["Aditya Kumar Dubey", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021303": ["Amaan Raza Khan", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021304": ["Ankit Kumar Kasaudhan", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021305": ["Ankit Sonkar", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021306": ["Ankita Kumari Dabgar", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021307": ["Anuj Sonker", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021308": ["Anupam Kumar", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021309": ["Arpit Sinha", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021310": ["Ashwani Pal", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021311": ["Ashwani Singh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021312": ["Avani Gupta", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021313": ["Avinay Kumar", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021314": ["Ayush Mishra", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021315": ["Ayush Singh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021316": ["Chetna Singh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021317": ["Deepak Katheria", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021318": ["Devarshi Gupta", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021319": ["Diksha Kumari", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021320": ["Divyanshi Kumari", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021321": ["Epshita Somani", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021322": ["Gargi Singh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021323": ["Gurman Kaur", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021324": ["Hardik Yadav", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021325": ["Harshit Chaurasiya", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021326": ["Harshit Pal", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021327": ["Ira Utkarsh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021328": ["Irfan Alam", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021329": ["Kartikey Dhiman", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021330": ["Kartikeya Singh", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021331": ["Kashish Rajput", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021332": ["Kavish Kanaujia", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021333": ["Kisalay Kushawaha", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021334": ["Kishan Kumar", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021335": ["Kishan Kushavaha", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021336": ["Krishna Narayan Tripathi", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021337": ["Lakshay Verma", "B.Tech CSE \u2022 Sec-D", "P1/T1"],
+  "2026021338": ["Misthi Jaiswal", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021339": ["Neelesh Singh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021340": ["Piyush Mishra", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021341": ["Pragya Gupta", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021342": ["Prakhar Tripathi", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021343": ["Prashant Mishra", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021344": ["Priyanshu Tiwari", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021345": ["Rajveer Singh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021346": ["Riddhima Omar", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021347": ["Sakshi Bhardwaj", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021348": ["Samarth Rastogi", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021349": ["Satakshi Singh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021350": ["Shalu", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021351": ["Shashwat", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021352": ["Shikha", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021353": ["Shivam Shukla", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021354": ["Shivangi Singh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021355": ["Shivank Chaudhary", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021356": ["Shivanshu Yadav", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021357": ["Shivvendra Kumar", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021358": ["Shraddha Gupta", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021359": ["Shreya Singh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021360": ["Shruti Shukla", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021361": ["Sudhanshu Srivastava", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021362": ["Swarnim Negi", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021363": ["Swayash Jharkharia", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021364": ["Taresh Mittal", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021365": ["Umesh Kumar", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021366": ["Utkarsh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021367": ["Utkarsh Dubey", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021368": ["Utkarsh Singh", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021369": ["Vaibhav Kumar", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021370": ["Vaijnath Yadav", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021371": ["Vikash Yadav", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021372": ["Vipin Gond", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026021373": ["Vivek Singh Rathore", "B.Tech CSE \u2022 Sec-D", "P2/T2"],
+  "2026031001": ["Aadarsh Chandrashekhar Prasad", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031002": ["Abhigyan Pratap Singh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031003": ["Abhijeet Pathak", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031004": ["Abhiraj Shukla", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031005": ["Aditya Patel", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031006": ["Aman Gupta", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031007": ["Annya", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031008": ["Anshumaan Mishra", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031009": ["Anshuman Pandey", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031010": ["Anurag Singh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031011": ["Anvesh Singh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031012": ["Arshdeep", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031013": ["Aryan Raj", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031014": ["Aryan Yadav", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031015": ["Ashutosh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031016": ["Atharv Awasthi", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031017": ["Ayush Gautam", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031018": ["Ayush Shukla", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031019": ["Bajarangi Yadav", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031020": ["Bhumi Tripathi", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031021": ["Chandan Jaiswal", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031022": ["Divya", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031023": ["Divyansh Gupta", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031024": ["Gyanendra Yadav", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031025": ["Haripriya Kashyap", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031026": ["Harsh Kumar Agrawal", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031027": ["Harshita Singh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031028": ["Jatin Kumar", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031029": ["Jayant", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031030": ["Jayant Baliyan", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031031": ["Kiran Gond", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031032": ["Kushagra Sharma", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031033": ["Kushagra Singh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031034": ["Kushal Kumar Singh", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031035": ["Laranya Mittal", "B.Tech EE \u2022 Sec-A", "P1/T1"],
+  "2026031036": ["Manish Yadav", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031037": ["Namrata", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031038": ["Nandini Tiwari", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031039": ["Pranjal Dubey", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031040": ["Prateek Srivastav", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031041": ["Pratibha Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031042": ["Pratyush Tripathi", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031043": ["Priyansh Tiwari", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031044": ["Rahul Sinha", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031045": ["Rishabh Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031046": ["Rishi Dwivedi", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031047": ["Ritam Ghosh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031048": ["Samayjeet Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031049": ["Sana Fatima", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031050": ["Satyam", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031051": ["Shishil Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031052": ["Shivam Kumar Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031053": ["Shivam Mansingh Chauhan", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031054": ["Shreyansh Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031055": ["Siddharth Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031056": ["Simran Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031057": ["Sizan Ahmad", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031058": ["Snehal Kumar Gupta", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031059": ["Somya Singh Bhadoriya", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031060": ["Sonu", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031061": ["Subrat Chauhan", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031062": ["Sudhanshu Kumar", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031063": ["Sudheer Mishra", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031064": ["Vaishnavi Mishra", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031065": ["Vipul Chaubey", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031066": ["Vishal Kumar", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031067": ["Vishal Singh", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031068": ["Vivek Kumar", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031069": ["Vivek Yadav", "B.Tech EE \u2022 Sec-A", "P2/T2"],
+  "2026031101": ["Aarushi Rawat", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031102": ["Abhinav Patel", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031103": ["Abhishek Maurya", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031104": ["Adarsh Dubey", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031105": ["Adarsh Pandey", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031106": ["Aditya Dubey", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031107": ["Ajit Kumar Yadav", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031108": ["Akshat", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031109": ["Akshat Gupta", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031110": ["Akshat Shukla", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031111": ["Akshita Mishra", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031112": ["Aman Yadav", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031113": ["Anant Singh", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031114": ["Anjit Singh", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031115": ["Ansh Uttam", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031116": ["Anshul Pal", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031117": ["Aradhana Agrahari", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031118": ["Arif Ali", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031119": ["Arsh Shukla", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031120": ["Aryan Kumar Rao", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031121": ["Ashish Kumar", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031122": ["Ashish Kumar", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031123": ["Ashutosh Pandey", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031124": ["Ashwin Nath Pal", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031125": ["Asmit", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031126": ["Avinash Yadav", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031127": ["Ayush Maan Singh", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031128": ["Deeksha Singh", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031129": ["Deepanshu Goel", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031130": ["Devanshu Raj", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031131": ["Divyanshu Chaudhary", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031132": ["Gaurav Pandey", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031133": ["Govind Gautam", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031134": ["Harsh Kesharwani", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031135": ["Jayveer Singh", "B.Tech EE \u2022 Sec-B", "P1/T1"],
+  "2026031136": ["Karan Pratap Yadav", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031137": ["Kartik Gupta", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031138": ["Krishna Kant Saroj", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031139": ["Krishna Pratap Singh", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031140": ["Krishna Singh", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031141": ["Kumar Shubhanshu", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031142": ["Kunwar Manish Adarsh", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031143": ["Lakhan Yadav", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031144": ["Nitish Kumar Yadav", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031145": ["Parth Pandey", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031146": ["Prakhar Shukla", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031147": ["Prateek Yadav", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031148": ["Prince Chauhan", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031149": ["Priya Yadav", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031150": ["Rajat Jaiswal", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031151": ["Ridhima Tripathi", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031152": ["Rishu Raj", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031153": ["Riya Mishra", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031154": ["Sah Swetakumari Bijay", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031155": ["Santosh Kumar", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031156": ["Satvik Shukla", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031157": ["Saurav Yadav", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031158": ["Shani", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031159": ["Shashank Singh", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031160": ["Shivansh Singh", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031161": ["Shreya Tiwari", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031162": ["Shrishti Sahu", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031163": ["Somya Tiwari", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031164": ["Sumit Kumar", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031165": ["Swapnil", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031166": ["Tashu Gautam", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031167": ["Vandeep Singh Nihal", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031168": ["Vedansh Pandey", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026031169": ["Yadav Nikhil Kumar", "B.Tech EE \u2022 Sec-B", "P2/T2"],
+  "2026041001": ["Aaditya Sharma", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041002": ["Aaryan Kumar Rao", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041003": ["Abhay Raj Gupta", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041004": ["Abhinav Savita", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041005": ["Abhinesh Kumar", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041006": ["Abhyuday Singh", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041007": ["Adarsh Mishra", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041008": ["Aditi Singh", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041009": ["Aditya Kesarwani", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041010": ["Aditya Narayan Yadav", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041011": ["Aditya Saraswat", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041012": ["Aditya Sharma", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041013": ["Ajay Kumar Gupta", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041014": ["Akash Yadav", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041015": ["Amish Mishra", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041016": ["Ananya Arya", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041017": ["Ansh Nigam", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041018": ["Ansh Sharma", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041019": ["Anurag Yadav", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041020": ["Arpit Kumar", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041021": ["Aryan Pratap Singh", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041022": ["Aryan Upadhyay", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041023": ["Ashish Kumar", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041024": ["Atharva Mishra", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041025": ["Atul Gangwar", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041026": ["Avika Kharwar", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041027": ["Chandramauli Rathor", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041028": ["Deepanker Rao", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041029": ["Deepika Vishwakarma", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041030": ["Dhwaj Gaur", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041031": ["Ishan Shukla", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041032": ["Janshi", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041033": ["Kratika Singhal", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041034": ["Krishna", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041035": ["Kundan Chaurasiya", "B.Tech ECE \u2022 Sec-A", "P1/T1"],
+  "2026041036": ["Manya Singh", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041037": ["Mohit Mishra", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041038": ["Nitin Kumar", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041039": ["Pankaj Yadav", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041040": ["Piyush Bhardwaj", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041041": ["Piyush Kumar", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041042": ["Prachi Kumari", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041043": ["Pradyumna Pandey", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041044": ["Prakhar Chaturvedi", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041045": ["Prakhar Pal", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041046": ["Prince Kumar", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041047": ["Rajneesh Yadav", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041048": ["Riya Verma", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041049": ["Rohit Singh", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041050": ["Sagarika Singh", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041051": ["Sajal Pal", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041052": ["Sakshi Tripathi", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041053": ["Sarvesh Kumar Verma", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041054": ["Shabnoor", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041055": ["Shivam Kannojiya", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041056": ["Shivansh Tiwari", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041057": ["Shouryaditya Prakash Pandey", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041058": ["Shreya Tiwari", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041059": ["Suryansh Kaithwas", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041060": ["Swara Pandey", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041061": ["Swastik Tripathi", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041062": ["Tanisha Chauhan", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041063": ["Trisha Singh", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041064": ["Utkarsh Gautam", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041065": ["Utkarsh Tripathi", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041066": ["Vinod Kumar", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041067": ["Vishu Yadav", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041068": ["Yash Chaurasia", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041069": ["Yuvraj Singh", "B.Tech ECE \u2022 Sec-A", "P2/T2"],
+  "2026041101": ["Aadvait Kashyap", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041102": ["Aaryan Singh", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041103": ["Abhay Gupta", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041104": ["Abhinav Yadav", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041105": ["Abhinay Kumar Singh", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041106": ["Adarsh Pandey", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041107": ["Aditya Chauhan", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041108": ["Aditya Yadav", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041109": ["Agrim Shukla", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041110": ["Alok Kumar", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041111": ["Alok Kumar Priyadarshi", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041112": ["Aman Gupta", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041113": ["Amrit Kumar Gond", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041114": ["Amrita", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041115": ["Ankit Yadav", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041116": ["Anvay Pratap Singh", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041117": ["Aryan Arora", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041118": ["Aryan Das", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041119": ["Ashutosh Singh", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041120": ["Ayush Singh", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041121": ["Bharat Patel", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041122": ["Brijendra Pratap", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041123": ["Chandra Suraj", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041124": ["Charchit Dixit", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041125": ["Dhruv Kaushik", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041126": ["Divyanshu Yadav", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041127": ["Gautam Kanishk", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041128": ["Gulshad Ansari", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041129": ["Kanishka Gupta", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041130": ["Kartik Rana", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041131": ["Mayank Singh", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041132": ["Natasha Gupta", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041133": ["Nitin Kumar", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041134": ["Pallavi Verma", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041135": ["Pawan Kumar", "B.Tech ECE \u2022 Sec-B", "P1/T1"],
+  "2026041136": ["Piyush Kumar Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041137": ["Piyush Malviya", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041138": ["Pranjal Upadhyay", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041139": ["Pratiksha Tripathi", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041140": ["Priyanshu Raj", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041141": ["Renu", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041142": ["Rishabh Kumar", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041143": ["Rohan Kumar", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041144": ["Saanvi Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041145": ["Sachin Saini", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041146": ["Sankalp Gupta", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041147": ["Sanskriti Srivastava", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041148": ["Saurav Kumar", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041149": ["Shashwat Sachan", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041150": ["Shiv Shankar Jaiswal", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041151": ["Shivam Tripathi", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041152": ["Shivansh Gupta", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041153": ["Shivanshu Tiwari", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041154": ["Shivendra Pratap Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041155": ["Shivendra Vikram Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041156": ["Shourya Gupta", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041157": ["Shubham Agrahari", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041158": ["Shubhangini Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041159": ["Siddhant Shivam", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041160": ["Siddhi Agrawal", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041161": ["Sunny Kannaujiya", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041162": ["Tanuj Rana", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041163": ["Tushar Raj", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041164": ["Utkarsh Kumar", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041165": ["Utkarsh Tiwari", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041166": ["Uttara Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041167": ["Vishwas Kasera", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041168": ["Yatharth Singh Divya", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041169": ["Yuvraj Singh", "B.Tech ECE \u2022 Sec-B", "P2/T2"],
+  "2026041201": ["Aaditya Kumar Yadav", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041202": ["Aarin Sharma", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041203": ["Adarsh Kannojiya", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041204": ["Aditi Mishra", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041205": ["Aditya Singh", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041206": ["Aftab Siddiqui", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041207": ["Aman Kumar Gupta", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041208": ["Aman Yadav", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041209": ["Amit Kishore", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041210": ["Amit Kumar", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041211": ["Aniket Kumar", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041212": ["Anjali Kumari", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041213": ["Anshuman Singh", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041214": ["Anuj Kulshrestha", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041215": ["Anuj Mishra", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041216": ["Anupriya Singh", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041217": ["Anurag Yadav", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041218": ["Anushka Singh", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041219": ["Arpit Singh", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041220": ["Arpit Singh", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041221": ["Ashutosh Prakash", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041222": ["Ayush Kumar", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041223": ["Ayush Yadav", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041224": ["Devansh Jain", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041225": ["Devashish Mishra", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041226": ["Harsh Kumar Nandi", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041227": ["Harsh Tiwari", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041228": ["Harshit Vishwakarma", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041229": ["Himansu Yadav", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041230": ["Indrajeet Prajapati", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041231": ["Ishaan Gupta", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041232": ["Jayan Poddar", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041233": ["Kapil Dev", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041234": ["Kushagra Mohan Gangwar", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041235": ["Madhur Shukla", "B.Tech ECE \u2022 Sec-C", "P1/T1"],
+  "2026041236": ["Megha Gupta", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041237": ["Mukti Narayan Prajapati", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041238": ["Naman Som", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041239": ["Nilansh Tiwari", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041240": ["Nirbhay Kumar Verma", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041241": ["Nisha", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041242": ["Nitin Kumar Singh", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041243": ["Om Srivastav", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041244": ["Piyush Sahu", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041245": ["Prakhar Shukla", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041246": ["Pranjal Rastogi", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041247": ["Pranjali", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041248": ["Pratyush Kartik", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041249": ["Preetansh Tripathi", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041250": ["Prince Kumar Patel", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041251": ["Priyanshu Jaiswar", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041252": ["Priyanshu Verma", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041253": ["Ravi Kumar", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041254": ["Richa Choudhary", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041255": ["Sachchidanand Gautam", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041256": ["Satyam Gaud", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041257": ["Shivkaran", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041258": ["Shreya Yadav", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041259": ["Shristi Maurya", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041260": ["Shriyanshi Singh", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041261": ["Shriyanshi Srivastava", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041262": ["Shubham Singh Kushwaha", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041263": ["Sneha Paswan", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041264": ["Sneha Singh", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041265": ["Sudhir Gupta", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041266": ["Tarun Kumar Bharati", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041267": ["Vaishno Kumari", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041268": ["Vikrant", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041269": ["Yashika Singh", "B.Tech ECE \u2022 Sec-C", "P2/T2"],
+  "2026041301": ["Aaditya", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041302": ["Aanjaney Singh", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041303": ["Aastha Gupta", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041304": ["Abhay Srivastava", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041305": ["Abhinav Mathur", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041306": ["Abhishek Shukla", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041307": ["Ajay Sharma", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041308": ["Ajay Tiwari", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041309": ["Akanksha Gautam", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041310": ["Amit Kumar Yadav", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041311": ["Anamika Jaiswal", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041312": ["Anoop Singh", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041313": ["Anshika Srivastava", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041314": ["Arsh Raj", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041315": ["Arush Dubey", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041316": ["Arya Srivastav", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041317": ["Aryan Chakrawarti", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041318": ["Aryan Singh", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041319": ["Asmit Chaturvedi", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041320": ["Avneesh Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041321": ["Ayush Chauhan", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041322": ["Ayush Singh", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041323": ["Ayush Singh", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041324": ["Ayush Vaishya", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041325": ["Divyansh Swaroop", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041326": ["Divyansh Yadav", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041327": ["Gaurav Kushvaha", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041328": ["Gauri Gupta", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041329": ["Harsh Gupta", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041330": ["Himanshu Agrawal", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041331": ["Himanshu Mishra", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041332": ["Ku Palak", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041333": ["Mayank Kumar Gupta", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041334": ["Mrigank Shekhar Awasthi", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041335": ["Naincy Jha", "B.Tech ECE(IOT) \u2022 Sec-A", "P1/T1"],
+  "2026041336": ["Nikhil Singh Senger", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041337": ["Payal Singh", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041338": ["Piyush Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041339": ["Piyush Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041340": ["Pradyuman Singh Gautam", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041341": ["Pranav Chaurasia", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041342": ["Pranav Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041343": ["Pranshu Rathaur", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041344": ["Preet Suri", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041345": ["Rahul Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041346": ["Rahul Kumar Gond", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041347": ["Rajat Pratap", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041348": ["Raunak Verma", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041349": ["Rishabh Raj", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041350": ["Sameeksha", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041351": ["Sangam Yadav", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041352": ["Sarvagya Tiwari", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041353": ["Satyam Maurya", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041354": ["Saurabh Mishra", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041355": ["Shagun Upadhyay", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041356": ["Shashi Prakash Kushwaha", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041357": ["Shivika Kevre", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041358": ["Shourya Srivastava", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041359": ["Shreyansh Bharti", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041360": ["Srishti Maurya", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041361": ["Sudhanshu Tripathi", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041362": ["Tushar Anand", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041363": ["Tushit Mishra", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041364": ["Umang Kashyap", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041365": ["Utkarsh Verma", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041366": ["Vaibhavi Shukla", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041367": ["Vivek Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041368": ["Yash Rai", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026041369": ["Yatendra Kumar", "B.Tech ECE(IOT) \u2022 Sec-A", "P2/T2"],
+  "2026051001": ["Abhay Sharma", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051002": ["Abhinav", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051003": ["Abhinav Pandey", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051004": ["Abhishek Kumar", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051005": ["Adarsh Verma", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051006": ["Aishwarya Singh", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051007": ["Ajitesh Bakshi", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051008": ["Akshat Goyal", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051009": ["Archit Anil", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051010": ["Aryan Singh", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051011": ["Ashutosh Kumar Gond", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051012": ["Ashutosh Pal", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051013": ["Ayush", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051014": ["Ayush Kumar Pandey", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051015": ["Ayushman Singh", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051016": ["Chaitanya Gupta", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051017": ["Chandan Yadav", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051018": ["Devansh Yadav", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051019": ["Divyansh Jaiswal", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051020": ["Divyanshu Singh", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051021": ["Dvij Gupta", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051022": ["Gaurav Mishra", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051023": ["Harshit Gupta", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051024": ["Honey Kashyap", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051025": ["Kanishk Patel", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051026": ["Kapil Singh Sengar", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051027": ["Krishna Singh", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051028": ["Krishna Vishwakarma", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051029": ["Kunwar Atharva Srivastava", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051030": ["Lavkush", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051031": ["Laxmi Shukla", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051032": ["Madhur Kumar", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051033": ["Manish Gupta", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051034": ["Navneet Nishad", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051035": ["Nikhil Gurjar", "B.Tech ME \u2022 Sec-A", "P1/T1"],
+  "2026051036": ["Nikhil Sirohi", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051037": ["Omvir", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051038": ["Prabal Singh", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051039": ["Pratham Singh", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051040": ["Prince Nishad", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051041": ["Pritam Kumar", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051042": ["Priyanshu Prajapati", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051043": ["Raj Kumar Gupta", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051044": ["Raj Mishra", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051045": ["Rohit Baliyan", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051046": ["Rudra Rai", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051047": ["Sahil Jaiswal", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051048": ["Saket Srivastav", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051049": ["Sakshi Pandey", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051050": ["Sanjeev Kumar", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051051": ["Saransh Patel", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051052": ["Satyam Kashyap", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051053": ["Satyam Kumar", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051054": ["Satyam Mishra", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051055": ["Shaurya Bhatt", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051056": ["Shivansh Mishra", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051057": ["Shivoy Mishra", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051058": ["Shreya Raj Gautam", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051059": ["Shreyash Mishra", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051060": ["Sohan Lal Kanojiya", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051061": ["Suryansh Kasaudhan", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051062": ["Swastik Jain", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051063": ["Trisha Ranjan", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051064": ["Udbhav Tiwari", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051065": ["Vaibhav", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051066": ["Vishesh Rai", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051067": ["Vivek Maury", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051068": ["Vivek Sahani", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051069": ["Vivek Yadav", "B.Tech ME \u2022 Sec-A", "P2/T2"],
+  "2026051101": ["Aayush Mishra", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051102": ["Abhay Gupta", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051103": ["Aditya Gupta", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051104": ["Aditya Gupta", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051105": ["Aditya Kumar", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051106": ["Aditya Kumar Singh", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051107": ["Aditya Singh", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051108": ["Aditya Singh", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051109": ["Akshat", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051110": ["Alok Kumar", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051111": ["Aman Verma", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051112": ["Aneet Gupta", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051113": ["Arun Kumar Paswan", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051114": ["Ashutosh Mishra", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051115": ["Atul Ji Upadhyay", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051116": ["Ayush Kumar", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051117": ["Ayush Kumar Singh", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051118": ["Ayush Kumar Singh", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051119": ["Deepak Paswan", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051120": ["Divanshu Shivam", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051121": ["Diwakar Tripathi", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051122": ["Durgesh Singh", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051123": ["Gaurav Kumar Gupta", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051124": ["Harshit Kumar Prajapati", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051125": ["Himanshu Deekshit", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051126": ["Himanshu Yadav", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051127": ["Jay Prakash Shukla", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051128": ["Kartikey Shekhar", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051129": ["Mahi Dwivedi", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051130": ["Mukesh Kumar Prajapati", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051131": ["Naitik Jaiswal", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051132": ["Navya Mishra", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051133": ["Nikhil Kumar", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051134": ["Omkar Yadav", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051135": ["Piyush Kumar Burnwal", "B.Tech ME \u2022 Sec-B", "P1/T1"],
+  "2026051136": ["Piyush Mishra", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051137": ["Piyush Sagar", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051138": ["Prakhar Verma", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051139": ["Prakhar Srivastava", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051140": ["Pranjal", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051141": ["Prashant Yadav", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051142": ["Priyanshu Yadav", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051143": ["Puru Tripathi", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051144": ["Raghav Vishwakarma", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051145": ["Rajan Kumar Jha", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051146": ["Rishi", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051147": ["Rudra Pratap Singh", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051148": ["Sachin Kumar", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051149": ["Sadaf Naaz", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051150": ["Sandeep Chaurasiya", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051151": ["Sanjeev Rao", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051152": ["Satvik Srivastava", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051153": ["Satyam Kushwaha", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051154": ["Shailendra Gautam", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051155": ["Shakir Raza", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051156": ["Shirish Chaudhary", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051157": ["Shivansh Upadhya", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051158": ["Shivanshi Singh", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051159": ["Shourya Mishra", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051160": ["Shraddha", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051161": ["Shreyansh Srivastav", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051162": ["Shwetank Tiwari", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051163": ["Siddharth Srivastav", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051164": ["Varnit Gupta", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051165": ["Vinay Kumar Gond", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051166": ["Vishal Kumar", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051167": ["Vivek Kesharwani", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051168": ["Yash Chaudhary", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026051169": ["Yograj Sharma", "B.Tech ME \u2022 Sec-B", "P2/T2"],
+  "2026061001": ["Abhinav Kumar Yadav", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061002": ["Abhist Shukla", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061003": ["Adarsh Jaiswal", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061004": ["Aditi Chaurasiya", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061005": ["Aditi Yadav", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061006": ["Aditya Mishra", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061007": ["Aditya Raj", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061008": ["Akash Dwivedi", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061009": ["Aman Chaudhary", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061010": ["Amit Kumar", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061011": ["Anant Yadav", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061012": ["Anay Katiyar", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061013": ["Ankit Kumar Yadav", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061014": ["Anmol Srivastava", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061015": ["Ansh Kumar", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061016": ["Anshika Sen", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061017": ["Anshika Shukla", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061018": ["Anurag Singh", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061019": ["Anushq Pandey", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061020": ["Ark Bajpai", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061021": ["Arya Dwivedi", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061022": ["Arya Mishra", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061023": ["Aryan Yadav", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061024": ["Atul Kumar", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061025": ["Ayush Kumar Mahato", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061026": ["Devansh Jaiswal", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061027": ["Devesh Tripathi", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061028": ["Gavnish Saini", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061029": ["Harsh Shastri", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061030": ["Harshit Kumar Gautam", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061031": ["Janvi Singh", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061032": ["Jyoti Chaudhari", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061033": ["Krishn Murari Chauhan", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061034": ["Kumar Pranav Prakash", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061035": ["Lucky Gupta", "B.Tech CHE \u2022 Sec-A", "P1/T1"],
+  "2026061036": ["Madhumita Srivastava", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061037": ["Mahanand Kumar", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061038": ["Nida Khatoon", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061039": ["Nitish Shukla", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061040": ["Pranjal Baidyanath", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061041": ["Pratima Gupta", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061042": ["Pratyush Kumar Singh", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061043": ["Prince", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061044": ["Rajendra Narayan", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061045": ["Raunak Singh", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061046": ["Rudranshu Kumar Tiwari", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061047": ["Sakshi Prajapati", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061048": ["Samriddhi", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061049": ["Sarvagya Srivastava", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061050": ["Saurabh Kumar", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061051": ["Shashank Patel", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061052": ["Shashank Shekhar Chaudhary", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061053": ["Shivam Pandey", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061054": ["Shivansh Kumar Pandey", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061055": ["Shorya Gupta", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061056": ["Shrey Shaurya Thakur", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061057": ["Shreya Singh", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061058": ["Siddharth Singh", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061059": ["Smriti Mishra", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061060": ["Subhana Jameel", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061061": ["Suraj Kumar Rai", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061062": ["Suraj Maurya", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061063": ["Swati Kushwaha", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061064": ["Tasmiya Fatma", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061065": ["Utkarsh Kumar", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061066": ["Vansh Kumar", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061067": ["Varun Goyal", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061068": ["Vikas Chand Chaurasia", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026061069": ["Yash Mishra", "B.Tech CHE \u2022 Sec-A", "P2/T2"],
+  "2026071001": ["Abhay Yadav", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071002": ["Abhishek Raj", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071003": ["Aditi Kumari", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071004": ["Aditya Agrahari", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071005": ["Aditya Verma", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071006": ["Akhilesh Kumar", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071007": ["Alok Kumar", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071008": ["Amit Pandey", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071009": ["Anshul Yadav", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071010": ["Anupam Gupta", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071011": ["Anushka Tiwari", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071012": ["Anvesh Sharma", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071013": ["Arman Khan", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071014": ["Arpit Patel", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071015": ["Aryan Chaudhary", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071016": ["Ashwin Kumar", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071017": ["Aviral Singh", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071018": ["Ayush Kumar", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071019": ["Ayush Kumar Mishra", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071020": ["Ayushi Tiwari", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071021": ["Ayushman", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071022": ["Deepak Bhatt", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071023": ["Devansh", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071024": ["Devesh Kumar Upadhyay", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071025": ["Dishant Dubey", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071026": ["Divyanshu Prajapati", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071027": ["Gaurav Prajapati", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071028": ["Himanshu Verma", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071029": ["Ishu Kumar", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071030": ["Jatin Bansal", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071031": ["Jayanand", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071032": ["Kavya Sharma", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071033": ["Khushil Varshney", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071034": ["Komal Singh", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071035": ["Krishna Maheshwari", "B.Tech IT \u2022 Sec-A", "P1/T1"],
+  "2026071036": ["Lavkush Kumar", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071037": ["Manjesh", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071038": ["Masoom Alam", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071039": ["Mayank Sharma", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071040": ["Mohammad Junaid Chaudhary", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071041": ["Naman Barnwal", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071042": ["Om Jee", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071043": ["Palak Shukla", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071044": ["Pari Gupta", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071045": ["Pranjhal Pratap Singh", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071046": ["Prashant Pandey", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071047": ["Priyanka Shukla", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071048": ["Priyanshu Arya", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071049": ["Raj Gupta", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071050": ["Rishi Krishna", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071051": ["Rishita", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071052": ["Rudranshu Pratap Singh", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071053": ["Sahil Kumar", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071054": ["Sai Kumar Tyagi", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071055": ["Saksham Singh", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071056": ["Saniya Kumari", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071057": ["Saumya Maurya", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071058": ["Shakaldeep Kumar", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071059": ["Shashikant Gond", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071060": ["Shivam Pratap Singh", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071061": ["Shreyash", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071062": ["Snehil Tripathi", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071063": ["Srijal Kumari", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071064": ["Sudhir", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071065": ["Suhani Sonkar", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071066": ["Sushant Kumar", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071067": ["Swarit Kumar Singh", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071068": ["Udit Kumar Barnwal", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071069": ["Vinay Kumar Anand", "B.Tech IT \u2022 Sec-A", "P2/T2"],
+  "2026071101": ["Aakash Singh", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071102": ["Aanya Vishwakarma", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071103": ["Abdul Samad", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071104": ["Abhinav Verma", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071105": ["Adarsh Gupta", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071106": ["Akanksha Singh", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071107": ["Aman Kumar Gupta", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071108": ["Amit Kandu", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071109": ["Anamika", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071110": ["Ankita Rawat", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071111": ["Ansh Verma", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071112": ["Anshuman Mishra", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071113": ["Antriksh Chaudhary", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071114": ["Anushka Pal", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071115": ["Arnav Prashant Adhau", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071116": ["Arpit Kumar Gautam", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071117": ["Arthanter Rathore", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071118": ["Aryan Kumar Gupta", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071119": ["Ashish Yadav", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071120": ["Atharv Sharma", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071121": ["Atma Prakash Pandey", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071122": ["Aviral Tiwari", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071123": ["Ayush Kumar", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071124": ["Ayush Paswan", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071125": ["Devansh Pandey", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071126": ["Divyanka Prasad", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071127": ["Divyanshu", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071128": ["Harsh Agrawal", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071129": ["Harsh Sachan", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071130": ["Himanshu Singh", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071131": ["Ishaan Singh", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071132": ["Ishita Sharma", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071133": ["Kaushal Kumar", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071134": ["Kushagra Saxena", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071135": ["Kushagra Upadhyay", "B.Tech IT \u2022 Sec-B", "P1/T1"],
+  "2026071136": ["Luv Srivastava", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071137": ["Manas Singh", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071138": ["Manish Yadav", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071139": ["Mohammad Ashraf", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071140": ["Naitik Kanaujiya", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071141": ["Naveen Kasaudhan", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071142": ["Nilesh Kumar", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071143": ["Nirbhay Kumar", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071144": ["Parth Sahu", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071145": ["Pragati Pal", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071146": ["Pratyaksh Pandey", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071147": ["Priyanshu Dubey", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071148": ["Ravina Gupta", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071149": ["Saksham Singh", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071150": ["Saksham Tiwari", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071151": ["Sakshi Srivastava", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071152": ["Samridhi Tripathi", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071153": ["Sarthak Singh", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071154": ["Shailesh Kumar", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071155": ["Shivam", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071156": ["Shivam Chaubey", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071157": ["Shivansh Singh Chandel", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071158": ["Shraddha Singh", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071159": ["Shreya Dharia", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071160": ["Shubh Pandey", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071161": ["Srashti Gupta", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071162": ["Sunidh Kumar", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071163": ["Swetika Srivastava", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071164": ["Vansh Agarwal", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071165": ["Vedanch Rai", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071166": ["Vikash Sharma", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071167": ["Vishal Singh", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071168": ["Yash Sharma", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+  "2026071169": ["Yuvraj Singh", "B.Tech IT \u2022 Sec-B", "P2/T2"],
+};
+
+// [enrollmentNumber, formNumber, fatherName, tpBatch, tutorialGroup]
+export const STUDENT_METADATA_RAW: Record<string, [string, string, string, string, 'T1' | 'T2']> = {
+  "2026011001": ["2026CED0375", "MMMUT260003487", "Brajesh Singh", "CE1A1", "T1"],
+  "2026011002": ["2026CED0376", "MMMUT260004852", "Dileep Kumar Pandey", "CE1A1", "T1"],
+  "2026011003": ["2026CED0377", "MMMUT260000594", "Inklesh Kumar", "CE1A1", "T1"],
+  "2026011004": ["2026CED0378", "MMMUT260002436", "Omprakash Patel", "CE1A1", "T1"],
+  "2026011005": ["2026CED0379", "MMMUT260004627", "Rajesh Yadav", "CE1A1", "T1"],
+  "2026011006": ["2026CED0380", "MMMUT260004673", "Ramashankar Singh", "CE1A1", "T1"],
+  "2026011007": ["2026CED0381", "MMMUT260000834", "Vinay Kumar Chaubey", "CE1A1", "T1"],
+  "2026011008": ["2026CED0382", "MMMUT260000059", "Durgesh Mishra", "CE1A1", "T1"],
+  "2026011009": ["2026CED0383", "MMMUT260000236", "Jaiprakash Yadav", "CE1A1", "T1"],
+  "2026011010": ["2026CED0384", "MMMUT260004790", "Ashok Kumar Maurya", "CE1A1", "T1"],
+  "2026011011": ["2026CED0385", "MMMUT260000873", "Vishwanath Chaudhary", "CE1A1", "T1"],
+  "2026011012": ["2026CED0386", "MMMUT260001121", "Avay Kumar", "CE1A1", "T1"],
+  "2026011013": ["2026CED0387", "MMMUT260000202", "Manvendra Kumar Chaurasia", "CE1A1", "T1"],
+  "2026011014": ["2026CED0388", "MMMUT260001732", "Pashupati Nath Nigam", "CE1A1", "T1"],
+  "2026011015": ["2026CED0389", "MMMUT260000305", "Roop Chand Singh", "CE1A1", "T1"],
+  "2026011016": ["2026CED0390", "MMMUT260000442", "Shailendra Kumar Singh", "CE1A1", "T1"],
+  "2026011017": ["2026CED0391", "MMMUT260000220", "Anil Kesharwani", "CE1A1", "T1"],
+  "2026011018": ["2026CED0392", "MMMUT260006641", "Ashok Kumar", "CE1A1", "T1"],
+  "2026011019": ["2026CED0393", "MMMUT260003034", "Ramniwasprasad", "CE1A1", "T1"],
+  "2026011020": ["2026CED0394", "MMMUT260002892", "Ajay Kumar Singh", "CE1A1", "T1"],
+  "2026011021": ["2026CED0395", "MMMUT260003552", "Shiv Shankar Pandey", "CE1A1", "T1"],
+  "2026011022": ["2026CED0396", "MMMUT260006638", "Naveen Goyal", "CE1A1", "T1"],
+  "2026011023": ["2026CED0397", "MMMUT260000574", "Sandeep Kumar", "CE1A1", "T1"],
+  "2026011024": ["2026CED0398", "MMMUT260001745", "Ganga Maurya", "CE1A1", "T1"],
+  "2026011025": ["2026CED0399", "MMMUT260006776", "Virendra Singh", "CE1A1", "T1"],
+  "2026011026": ["2026CED0400", "MMMUT260001865", "Diwakar Verma", "CE1A1", "T1"],
+  "2026011027": ["2026CED0401", "MMMUT260001103", "Abhay Tiwari", "CE1A1", "T1"],
+  "2026011028": ["2026CED0402", "MMMUT260000659", "Sanjay Mishra", "CE1A1", "T1"],
+  "2026011029": ["2026CED0403", "MMMUT260001581", "Rajveer Singh Yadav", "CE1A1", "T1"],
+  "2026011030": ["2026CED0404", "MMMUT260003358", "Santosh Kumar Yadav", "CE1A1", "T1"],
+  "2026011031": ["2026CED0405", "MMMUT260000605", "Pawan Kumar Shukla", "CE1A1", "T1"],
+  "2026011032": ["2026CED0406", "MMMUT260001557", "Vineet Kumar Singh", "CE1A1", "T1"],
+  "2026011033": ["2026CED0407", "MMMUT260000689", "Praveen Kumar", "CE1A1", "T1"],
+  "2026011034": ["2026CED0408", "MMMUT260002112", "Arvind Kumar", "CE1A1", "T1"],
+  "2026011035": ["2026CED0409", "MMMUT260006731", "Atul Kumar Trivedi", "CE1A1", "T1"],
+  "2026011036": ["2026CED0410", "MMMUT260003124", "Manoj Kumar Shukla", "CE1A2", "T2"],
+  "2026011037": ["2026CED0411", "MMMUT260002924", "Ramesh Chand Singh", "CE1A2", "T2"],
+  "2026011038": ["2026CED0412", "MMMUT260001346", "Dipendra Singh", "CE1A2", "T2"],
+  "2026011039": ["2026CED0413", "MMMUT260002593", "Satyaprakash Mall", "CE1A2", "T2"],
+  "2026011040": ["2026CED0414", "MMMUT260004759", "Nagendra Prasad", "CE1A2", "T2"],
+  "2026011041": ["2026CED0415", "MMMUT260003931", "Suneel Kumar Gond", "CE1A2", "T2"],
+  "2026011042": ["2026CED0416", "MMMUT260002711", "Pawan Kumar Pandey", "CE1A2", "T2"],
+  "2026011043": ["2026CED0417", "MMMUT260000227", "Arun Kumar Pandey", "CE1A2", "T2"],
+  "2026011044": ["2026CED0418", "MMMUT260001292", "Sanjay Kumar", "CE1A2", "T2"],
+  "2026011045": ["2026CED0419", "MMMUT260002814", "Deen Dayal", "CE1A2", "T2"],
+  "2026011046": ["2026CED0420", "MMMUT260002438", "Kamlesh Kumar Yadav", "CE1A2", "T2"],
+  "2026011047": ["2026CED0421", "MMMUT260006785", "Deepak Shukla", "CE1A2", "T2"],
+  "2026011048": ["2026CED0422", "MMMUT260002043", "Bhola Nath Pandey", "CE1A2", "T2"],
+  "2026011049": ["2026CED0423", "MMMUT260006693", "Amit Gupta", "CE1A2", "T2"],
+  "2026011050": ["2026CED0424", "MMMUT260000267", "Ramesh Singh", "CE1A2", "T2"],
+  "2026011051": ["2026CED0425", "MMMUT260003071", "Yogendra Yadav", "CE1A2", "T2"],
+  "2026011052": ["2026CED0426", "MMMUT260004139", "Anil Kumar Mishra", "CE1A2", "T2"],
+  "2026011053": ["2026CED0427", "MMMUT260002834", "Sunil Kumar", "CE1A2", "T2"],
+  "2026011054": ["2026CED0428", "MMMUT260003361", "Gama Prasad Singh", "CE1A2", "T2"],
+  "2026011055": ["2026CED0429", "MMMUT260003025", "Harishchand", "CE1A2", "T2"],
+  "2026011056": ["2026CED0430", "MMMUT260002087", "Surendra Kumar", "CE1A2", "T2"],
+  "2026011057": ["2026CED0431", "MMMUT260003016", "Moti Chandra Rajbhar", "CE1A2", "T2"],
+  "2026011058": ["2026CED0432", "MMMUT260006767", "Pramod Kumar", "CE1A2", "T2"],
+  "2026011059": ["2026CED0433", "MMMUT260002349", "Ajay Kumar Mishra", "CE1A2", "T2"],
+  "2026011060": ["2026CED0434", "MMMUT260000238", "Sanjay Kumar Tiwari", "CE1A2", "T2"],
+  "2026011061": ["2026CED0435", "MMMUT260003184", "Rakesh Gupta", "CE1A2", "T2"],
+  "2026011062": ["2026CED0436", "MMMUT260001515", "Rahul Malik", "CE1A2", "T2"],
+  "2026011063": ["2026CED0437", "MMMUT260002921", "Pawan Kushwaha", "CE1A2", "T2"],
+  "2026011064": ["2026CED0438", "MMMUT260003286", "Neeraj Kumar Verma", "CE1A2", "T2"],
+  "2026011065": ["2026CED0439", "MMMUT260002520", "Krishna Prakash Tripathi", "CE1A2", "T2"],
+  "2026011066": ["2026CED0440", "MMMUT260000967", "Arvind Kumar", "CE1A2", "T2"],
+  "2026011067": ["2026CED0441", "MMMUT260001032", "Akhilesh Kumar Singh", "CE1A2", "T2"],
+  "2026011068": ["2026CED0442", "MMMUT260000144", "Ranjay Kumar", "CE1A2", "T2"],
+  "2026011069": ["2026CED0443", "MMMUT260001997", "Dharmendra Kumar", "CE1A2", "T2"],
+  "2026011101": ["2026CED0444", "MMMUT260000262", "Brijendra Kumar", "CE1B1", "T1"],
+  "2026011102": ["2026CED0445", "MMMUT260003352", "Mr Prashant Dixit", "CE1B1", "T1"],
+  "2026011103": ["2026CED0446", "MMMUT260000748", "Avitosh Rai", "CE1B1", "T1"],
+  "2026011104": ["2026CED0447", "MMMUT260003856", "Vinod Kumar Yadav", "CE1B1", "T1"],
+  "2026011105": ["2026CED0448", "MMMUT260004446", "Bajarangi Lal", "CE1B1", "T1"],
+  "2026011106": ["2026CED0449", "MMMUT260003451", "Yadvendra Narayan Vyas", "CE1B1", "T1"],
+  "2026011107": ["2026CED0450", "MMMUT260000909", "Dhananjay Rai", "CE1B1", "T1"],
+  "2026011108": ["2026CED0451", "MMMUT260004191", "Ram Narayan Prajapati", "CE1B1", "T1"],
+  "2026011109": ["2026CED0452", "MMMUT260006627", "Prem Prakash Dubey", "CE1B1", "T1"],
+  "2026011110": ["2026CED0453", "MMMUT260001095", "Ranjan Kumar", "CE1B1", "T1"],
+  "2026011111": ["2026CED0454", "MMMUT260000097", "Sunil Kumar Singh", "CE1B1", "T1"],
+  "2026011112": ["2026CED0455", "MMMUT260004120", "Om Prakash Tripathi", "CE1B1", "T1"],
+  "2026011113": ["2026CED0456", "MMMUT260000793", "Vinod Kumar Srivastava", "CE1B1", "T1"],
+  "2026011114": ["2026CED0457", "MMMUT260004366", "Ajay Kumar Gupta", "CE1B1", "T1"],
+  "2026011115": ["2026CED0458", "MMMUT260001756", "Ashok Kumar Yadav", "CE1B1", "T1"],
+  "2026011116": ["2026CED0459", "MMMUT260002964", "Santosh Gupta", "CE1B1", "T1"],
+  "2026011117": ["2026CED0460", "MMMUT260003524", "Bhagwan Das", "CE1B1", "T1"],
+  "2026011118": ["2026CED0461", "MMMUT260004917", "Lallan Ram", "CE1B1", "T1"],
+  "2026011119": ["2026CED0462", "MMMUT260004534", "Hridayanand Chauhan", "CE1B1", "T1"],
+  "2026011120": ["2026CED0463", "MMMUT260001198", "Suraj Srivastava", "CE1B1", "T1"],
+  "2026011121": ["2026CED0464", "MMMUT260000955", "Rajiv Kumar Verma", "CE1B1", "T1"],
+  "2026011122": ["2026CED0465", "MMMUT260006700", "Pramod Kumar Yadav", "CE1B1", "T1"],
+  "2026011123": ["2026CED0466", "MMMUT260004334", "Dileep Pal", "CE1B1", "T1"],
+  "2026011124": ["2026CED0467", "MMMUT260001321", "Arvind Kumar Singh", "CE1B1", "T1"],
+  "2026011125": ["2026CED0468", "MMMUT260000362", "Pradeep Kumar Yadava", "CE1B1", "T1"],
+  "2026011126": ["2026CED0469", "MMMUT260001744", "Qamar Abbas", "CE1B1", "T1"],
+  "2026011127": ["2026CED0470", "MMMUT260000545", "Krishna Murari Bharti", "CE1B1", "T1"],
+  "2026011128": ["2026CED0471", "MMMUT260001813", "Ramesh Jaiswal", "CE1B1", "T1"],
+  "2026011129": ["2026CED0472", "MMMUT260003728", "Mr Dharmendra Tripathi", "CE1B1", "T1"],
+  "2026011130": ["2026CED0473", "MMMUT260001780", "Ravindra", "CE1B1", "T1"],
+  "2026011131": ["2026CED0474", "MMMUT260000579", "Budhiram Yadav", "CE1B1", "T1"],
+  "2026011132": ["2026CED0475", "MMMUT260006612", "Nagendra Sharma", "CE1B1", "T1"],
+  "2026011133": ["2026CED0476", "MMMUT260002266", "Arvind Kumar", "CE1B1", "T1"],
+  "2026011134": ["2026CED0477", "MMMUT260004794", "Mahesh Chandra", "CE1B1", "T1"],
+  "2026011135": ["2026CED0478", "MMMUT260003773", "Pradeep Yadav", "CE1B1", "T1"],
+  "2026011136": ["2026CED0479", "MMMUT260003419", "Harendra Singh", "CE1B2", "T2"],
+  "2026011137": ["2026CED0480", "MMMUT260000373", "Chun Chun Kumar", "CE1B2", "T2"],
+  "2026011138": ["2026CED0481", "MMMUT260000653", "Ajay Kumar Singh", "CE1B2", "T2"],
+  "2026011139": ["2026CED0482", "MMMUT260001340", "Vinod Kumar Gupta", "CE1B2", "T2"],
+  "2026011140": ["2026CED0483", "MMMUT260000280", "Prashant Tewari", "CE1B2", "T2"],
+  "2026011141": ["2026CED0484", "MMMUT260001421", "Kamlesh Singh", "CE1B2", "T2"],
+  "2026011142": ["2026CED0485", "MMMUT260001869", "Ram Narayan Singh", "CE1B2", "T2"],
+  "2026011143": ["2026CED0486", "MMMUT260000020", "Ashok Singh", "CE1B2", "T2"],
+  "2026011144": ["2026CED0487", "MMMUT260000353", "Ishwardeen Chandra", "CE1B2", "T2"],
+  "2026011145": ["2026CED0488", "MMMUT260003348", "Bhim Dhar Dubey", "CE1B2", "T2"],
+  "2026011146": ["2026CED0489", "MMMUT260001448", "Bipin Kumar Singh", "CE1B2", "T2"],
+  "2026011147": ["2026CED0490", "MMMUT260000314", "Kamleshwar Yadav", "CE1B2", "T2"],
+  "2026011148": ["2026CED0491", "MMMUT260006865", "Samod Singh", "CE1B2", "T2"],
+  "2026011149": ["2026CED0492", "MMMUT260004086", "Ajay Shukla", "CE1B2", "T2"],
+  "2026011150": ["2026CED0493", "MMMUT260000937", "Satish Chandra Vishwakarma", "CE1B2", "T2"],
+  "2026011151": ["2026CED0494", "MMMUT260006650", "Jwala Singh Yadav", "CE1B2", "T2"],
+  "2026011152": ["2026CED0495", "MMMUT260003990", "Brijesh Sharma", "CE1B2", "T2"],
+  "2026011153": ["2026CED0496", "MMMUT260006858", "Avinash Kumar Singh", "CE1B2", "T2"],
+  "2026011154": ["2026CED0497", "MMMUT260006654", "Satyapal Yadav", "CE1B2", "T2"],
+  "2026011155": ["2026CED0498", "MMMUT260003369", "Suresh Singh Yadav", "CE1B2", "T2"],
+  "2026011156": ["2026CED0499", "MMMUT260001442", "Arun Kumar Gupta", "CE1B2", "T2"],
+  "2026011157": ["2026CED0500", "MMMUT260006635", "Mahesh Kumar Singh", "CE1B2", "T2"],
+  "2026011158": ["2026CED0501", "MMMUT260000167", "Chintu Sharma", "CE1B2", "T2"],
+  "2026011159": ["2026CED0502", "MMMUT260000726", "Ajeet Pratap Singh", "CE1B2", "T2"],
+  "2026011160": ["2026CED0503", "MMMUT260000956", "Jitendra Kumar", "CE1B2", "T2"],
+  "2026011161": ["2026CED0504", "MMMUT260000448", "Pramod Kumar", "CE1B2", "T2"],
+  "2026011162": ["2026CED0505", "MMMUT260003558", "Jitendra Nath Tripathi", "CE1B2", "T2"],
+  "2026011163": ["2026CED0506", "MMMUT260001599", "Ram Narayan", "CE1B2", "T2"],
+  "2026011164": ["2026CED0507", "MMMUT260000456", "Narvadeshwar Singh", "CE1B2", "T2"],
+  "2026011165": ["2026CED0508", "MMMUT260001811", "Bhagwan Jee Yadav", "CE1B2", "T2"],
+  "2026011166": ["2026CED0509", "MMMUT260002109", "Sunil Kumar Mishra", "CE1B2", "T2"],
+  "2026011167": ["2026CED0510", "MMMUT260000277", "Chirauji Lal", "CE1B2", "T2"],
+  "2026011168": ["2026CED0511", "MMMUT260001438", "Amar Nath Prajapati", "CE1B2", "T2"],
+  "2026011169": ["2026CED0512", "MMMUT260006841", "Atmaram Patel", "CE1B2", "T2"],
+  "2026021001": ["2026CSD0513", "MMMUT260004080", "Dilip Kumar Srivastava", "CSE1A1", "T1"],
+  "2026021002": ["2026CSD0514", "MMMUT260000025", "Abhay Kumar Singh", "CSE1A1", "T1"],
+  "2026021003": ["2026CSD0515", "MMMUT260001617", "Sanjay Prasad", "CSE1A1", "T1"],
+  "2026021004": ["2026CSD0516", "MMMUT260003388", "Anil Singh", "CSE1A1", "T1"],
+  "2026021005": ["2026CSD0517", "MMMUT260001511", "Jayakaran Lal", "CSE1A1", "T1"],
+  "2026021006": ["2026CSD0518", "MMMUT260002741", "Lal Babu Maddhesiya", "CSE1A1", "T1"],
+  "2026021007": ["2026CSD0519", "MMMUT260002351", "Dhananjay Kumar", "CSE1A1", "T1"],
+  "2026021008": ["2026CSD0520", "MMMUT260002265", "Mulchand Yadav", "CSE1A1", "T1"],
+  "2026021009": ["2026CSD0521", "MMMUT260005065", "Suresh Chandra", "CSE1A1", "T1"],
+  "2026021010": ["2026CSD0522", "MMMUT260004902", "Adya Prasad Tiwari", "CSE1A1", "T1"],
+  "2026021011": ["2026CSD0523", "MMMUT260002717", "Pradeep Kumar Gupta", "CSE1A1", "T1"],
+  "2026021012": ["2026CSD0524", "MMMUT260000535", "Shrikishun Singh", "CSE1A1", "T1"],
+  "2026021013": ["2026CSD0525", "MMMUT260000643", "Laldev Yadav", "CSE1A1", "T1"],
+  "2026021014": ["2026CSD0526", "MMMUT260000458", "Sanjay Kumar", "CSE1A1", "T1"],
+  "2026021015": ["2026CSD0527", "MMMUT260001954", "Lal Pratap Singh", "CSE1A1", "T1"],
+  "2026021016": ["2026CSD0528", "MMMUT260004909", "Rajesh Kumar Verma", "CSE1A1", "T1"],
+  "2026021017": ["2026CSD0529", "MMMUT260001375", "Ram Sewak", "CSE1A1", "T1"],
+  "2026021018": ["2026CSD0530", "MMMUT260001248", "Babulal Gupta", "CSE1A1", "T1"],
+  "2026021019": ["2026CSD0531", "MMMUT260003012", "Hareram Tiwari", "CSE1A1", "T1"],
+  "2026021020": ["2026CSD0532", "MMMUT260003345", "Uttam Singh", "CSE1A1", "T1"],
+  "2026021021": ["2026CSD0533", "MMMUT260002896", "Ravindra", "CSE1A1", "T1"],
+  "2026021022": ["2026CSD0534", "MMMUT260000049", "Anand Raj Kumar", "CSE1A1", "T1"],
+  "2026021023": ["2026CSD0535", "MMMUT260002852", "Brijesh Singh", "CSE1A1", "T1"],
+  "2026021024": ["2026CSD0536", "MMMUT260001393", "Dileep Kumar Tiwari", "CSE1A1", "T1"],
+  "2026021025": ["2026CSD0537", "MMMUT260004186", "Jayant Kumar Singh", "CSE1A1", "T1"],
+  "2026021026": ["2026CSD0538", "MMMUT260001793", "Azad Singh", "CSE1A1", "T1"],
+  "2026021027": ["2026CSD0539", "MMMUT260000766", "Sunil Kumar Tripathi", "CSE1A1", "T1"],
+  "2026021028": ["2026CSD0540", "MMMUT260000694", "Kaushal Kishor Maurya", "CSE1A1", "T1"],
+  "2026021029": ["2026CSD0541", "MMMUT260003324", "Jagjeevan", "CSE1A1", "T1"],
+  "2026021030": ["2026CSD0542", "MMMUT260000660", "Awadh Narayan", "CSE1A1", "T1"],
+  "2026021031": ["2026CSD0543", "MMMUT260000760", "Ravindra Kushwaha", "CSE1A1", "T1"],
+  "2026021032": ["2026CSD0544", "MMMUT260003653", "Ravi Shankar Rai", "CSE1A1", "T1"],
+  "2026021033": ["2026CSD0545", "MMMUT260000887", "Anil Kumar", "CSE1A1", "T1"],
+  "2026021034": ["2026CSD0546", "MMMUT260003697", "Hem Pal Singh", "CSE1A1", "T1"],
+  "2026021035": ["2026CSD0547", "MMMUT260000409", "Ravi Ranjan Kumar", "CSE1A1", "T1"],
+  "2026021036": ["2026CSD0548", "MMMUT260000118", "Jaynath Dubey", "CSE1A1", "T1"],
+  "2026021037": ["2026CSD0549", "MMMUT260000454", "Awanish Kumar Rai", "CSE1A1", "T1"],
+  "2026021038": ["2026CSD0550", "MMMUT260000157", "Hemendra Kumar", "CSE1A2", "T2"],
+  "2026021039": ["2026CSD0551", "MMMUT260003165", "Harilal", "CSE1A2", "T2"],
+  "2026021040": ["2026CSD0552", "MMMUT260001260", "Vimal Kumar Mishra", "CSE1A2", "T2"],
+  "2026021041": ["2026CSD0553", "MMMUT260002276", "Navin Chandra Srivastava", "CSE1A2", "T2"],
+  "2026021042": ["2026CSD0554", "MMMUT260004032", "Rajesh Kumar Singh", "CSE1A2", "T2"],
+  "2026021043": ["2026CSD0555", "MMMUT260000199", "Ghanshyam Kumar Srivastava", "CSE1A2", "T2"],
+  "2026021044": ["2026CSD0556", "MMMUT260004683", "Devi Prasad Singh", "CSE1A2", "T2"],
+  "2026021045": ["2026CSD0557", "MMMUT260002799", "Kamlesh", "CSE1A2", "T2"],
+  "2026021046": ["2026CSD0558", "MMMUT260003156", "Radheshyam Yadav", "CSE1A2", "T2"],
+  "2026021047": ["2026CSD0559", "MMMUT260002099", "Rohitas Singh Jangpangi", "CSE1A2", "T2"],
+  "2026021048": ["2026CSD0560", "MMMUT260000265", "Upendra Kumar Yadav", "CSE1A2", "T2"],
+  "2026021049": ["2026CSD0561", "MMMUT260003624", "Rajesh Kumar", "CSE1A2", "T2"],
+  "2026021050": ["2026CSD0562", "MMMUT260004580", "Akhilesh Pratap Singh", "CSE1A2", "T2"],
+  "2026021051": ["2026CSD0563", "MMMUT260001612", "Santosh Kumar Dubey", "CSE1A2", "T2"],
+  "2026021052": ["2026CSD0564", "MMMUT260001987", "Anil Kumar Singh", "CSE1A2", "T2"],
+  "2026021053": ["2026CSD0565", "MMMUT260004204", "Santosh Kumar Mishra", "CSE1A2", "T2"],
+  "2026021054": ["2026CSD0566", "MMMUT260001303", "Shyam Bahadur Prajapati", "CSE1A2", "T2"],
+  "2026021055": ["2026CSD0567", "MMMUT260000904", "Raghvendra Nath Shahi", "CSE1A2", "T2"],
+  "2026021056": ["2026CSD0568", "MMMUT260001710", "Indresh Kumar", "CSE1A2", "T2"],
+  "2026021057": ["2026CSD0569", "MMMUT260001517", "Vijay Kumar Prajapati", "CSE1A2", "T2"],
+  "2026021058": ["2026CSD0570", "MMMUT260002304", "Ram Krishna Singh", "CSE1A2", "T2"],
+  "2026021059": ["2026CSD0571", "MMMUT260001263", "Pravin Kumar Tripathi", "CSE1A2", "T2"],
+  "2026021060": ["2026CSD0572", "MMMUT260000313", "Gunjan Mani Tripathi", "CSE1A2", "T2"],
+  "2026021061": ["2026CSD0573", "MMMUT260001864", "Vinod Bhardwaj", "CSE1A2", "T2"],
+  "2026021062": ["2026CSD0574", "MMMUT260003466", "Sudhir Kumar Singh", "CSE1A2", "T2"],
+  "2026021063": ["2026CSD0575", "MMMUT260002816", "Triloki Nath Keshari", "CSE1A2", "T2"],
+  "2026021064": ["2026CSD0576", "MMMUT260001884", "Vivek Kumar Srivastava", "CSE1A2", "T2"],
+  "2026021065": ["2026CSD0577", "MMMUT260000358", "Pramod Kumar Verma", "CSE1A2", "T2"],
+  "2026021066": ["2026CSD0578", "MMMUT260001326", "Sanjay Kumar Singh", "CSE1A2", "T2"],
+  "2026021067": ["2026CSD0579", "MMMUT260003232", "Mukesh Soni", "CSE1A2", "T2"],
+  "2026021068": ["2026CSD0580", "MMMUT260001561", "Bhajan Lal", "CSE1A2", "T2"],
+  "2026021069": ["2026CSD0581", "MMMUT260002345", "Chandra Prakash Varshney", "CSE1A2", "T2"],
+  "2026021070": ["2026CSD0582", "MMMUT260002987", "Anand Kumar", "CSE1A2", "T2"],
+  "2026021071": ["2026CSD0583", "MMMUT260001837", "Nandlal Prasad", "CSE1A2", "T2"],
+  "2026021072": ["2026CSD0584", "MMMUT260003357", "Ram Chandra Tiwari", "CSE1A2", "T2"],
+  "2026021073": ["2026CSD0585", "MMMUT260001590", "Mohammad Ahamad", "CSE1A2", "T2"],
+  "2026021101": ["2026CSD0586", "MMMUT260002107", "Arbind Kumar Goutam", "CSE1B1", "T1"],
+  "2026021102": ["2026CSD0587", "MMMUT260000389", "Sanjeev Kumar", "CSE1B1", "T1"],
+  "2026021103": ["2026CSD0588", "MMMUT260000945", "Amit Tripathi", "CSE1B1", "T1"],
+  "2026021104": ["2026CSD0589", "MMMUT260001424", "Sunil Kumar", "CSE1B1", "T1"],
+  "2026021105": ["2026CSD0590", "MMMUT260003448", "Sangam Lal Kasaudhan", "CSE1B1", "T1"],
+  "2026021106": ["2026CSD0591", "MMMUT260001147", "Atal Bihari", "CSE1B1", "T1"],
+  "2026021107": ["2026CSD0592", "MMMUT260003735", "Ajay Pal Singh", "CSE1B1", "T1"],
+  "2026021108": ["2026CSD0593", "MMMUT260004245", "Pradeep Kumar Verma", "CSE1B1", "T1"],
+  "2026021109": ["2026CSD0594", "MMMUT260000233", "Sanjiwa Kumar Pandey", "CSE1B1", "T1"],
+  "2026021110": ["2026CSD0595", "MMMUT260002696", "Dharmendra Kumar Pal", "CSE1B1", "T1"],
+  "2026021111": ["2026CSD0596", "MMMUT260004968", "Omprakash Dubey", "CSE1B1", "T1"],
+  "2026021112": ["2026CSD0597", "MMMUT260001313", "Rakesh Kumar", "CSE1B1", "T1"],
+  "2026021113": ["2026CSD0598", "MMMUT260001349", "Chandra Prakash Saxena", "CSE1B1", "T1"],
+  "2026021114": ["2026CSD0599", "MMMUT260002863", "Satya Prakash Srivastava", "CSE1B1", "T1"],
+  "2026021115": ["2026CSD0600", "MMMUT260000252", "Manoj Gupta", "CSE1B1", "T1"],
+  "2026021116": ["2026CSD0601", "MMMUT260001563", "Dharam Kumar Jain", "CSE1B1", "T1"],
+  "2026021117": ["2026CSD0602", "MMMUT260000369", "Subodh Agarwal", "CSE1B1", "T1"],
+  "2026021118": ["2026CSD0603", "MMMUT260003839", "Ajay Kumar Srivastava", "CSE1B1", "T1"],
+  "2026021119": ["2026CSD0604", "MMMUT260000972", "Shiv Shanker Yadav", "CSE1B1", "T1"],
+  "2026021120": ["2026CSD0605", "MMMUT260000959", "Vijay Kharwar", "CSE1B1", "T1"],
+  "2026021121": ["2026CSD0606", "MMMUT260002190", "Sunil Kumar", "CSE1B1", "T1"],
+  "2026021122": ["2026CSD0607", "MMMUT260003824", "Suresh Kumar", "CSE1B1", "T1"],
+  "2026021123": ["2026CSD0608", "MMMUT260004835", "Saroj Kumar", "CSE1B1", "T1"],
+  "2026021124": ["2026CSD0609", "MMMUT260001175", "Prabhat Kumar Mahto", "CSE1B1", "T1"],
+  "2026021125": ["2026CSD0610", "MMMUT260003689", "Dilip Kumar Gupta", "CSE1B1", "T1"],
+  "2026021126": ["2026CSD0611", "MMMUT260000799", "Raju Gautam", "CSE1B1", "T1"],
+  "2026021127": ["2026CSD0612", "MMMUT260000330", "Pramod Kumar", "CSE1B1", "T1"],
+  "2026021128": ["2026CSD0613", "MMMUT260003225", "Jai Gopal Pandey", "CSE1B1", "T1"],
+  "2026021129": ["2026CSD0614", "MMMUT260003069", "Mukesh Kumar", "CSE1B1", "T1"],
+  "2026021130": ["2026CSD0615", "MMMUT260001419", "Ram Niwas Singh", "CSE1B1", "T1"],
+  "2026021131": ["2026CSD0616", "MMMUT260003375", "Pawan Kumar Saini", "CSE1B1", "T1"],
+  "2026021132": ["2026CSD0617", "MMMUT260000822", "Mangal Prasad", "CSE1B1", "T1"],
+  "2026021133": ["2026CSD0618", "MMMUT260004134", "Rajesh Kumar Singh", "CSE1B1", "T1"],
+  "2026021134": ["2026CSD0619", "MMMUT260002713", "Vijay Bahadur Verma", "CSE1B1", "T1"],
+  "2026021135": ["2026CSD0620", "MMMUT260003592", "Subash Chandra Yadav", "CSE1B1", "T1"],
+  "2026021136": ["2026CSD0621", "MMMUT260002742", "Dhiraj Kumar Bhandari", "CSE1B1", "T1"],
+  "2026021137": ["2026CSD0622", "MMMUT260004341", "Sanjay", "CSE1B1", "T1"],
+  "2026021138": ["2026CSD0623", "MMMUT260002296", "Rajesh Kumar Dwivedi", "CSE1B2", "T2"],
+  "2026021139": ["2026CSD0624", "MMMUT260004467", "Tejpal Maurya", "CSE1B2", "T2"],
+  "2026021140": ["2026CSD0625", "MMMUT260002598", "Shailesh", "CSE1B2", "T2"],
+  "2026021141": ["2026CSD0626", "MMMUT260000499", "Amit Verma", "CSE1B2", "T2"],
+  "2026021142": ["2026CSD0627", "MMMUT260000828", "Punna Lal", "CSE1B2", "T2"],
+  "2026021143": ["2026CSD0628", "MMMUT260002365", "Parmanand", "CSE1B2", "T2"],
+  "2026021144": ["2026CSD0629", "MMMUT260000070", "Bhupendra Pratap Singh", "CSE1B2", "T2"],
+  "2026021145": ["2026CSD0630", "MMMUT260004154", "Sudheer Kumar", "CSE1B2", "T2"],
+  "2026021146": ["2026CSD0631", "MMMUT260000963", "Ashok Kumar Singh", "CSE1B2", "T2"],
+  "2026021147": ["2026CSD0632", "MMMUT260003763", "Sheshpal", "CSE1B2", "T2"],
+  "2026021148": ["2026CSD0633", "MMMUT260002690", "Ramashish Yadav", "CSE1B2", "T2"],
+  "2026021149": ["2026CSD0634", "MMMUT260004919", "Lokendra Savita", "CSE1B2", "T2"],
+  "2026021150": ["2026CSD0635", "MMMUT260000525", "Ramesh Singh", "CSE1B2", "T2"],
+  "2026021151": ["2026CSD0636", "MMMUT260004439", "Akhilesh Shukla", "CSE1B2", "T2"],
+  "2026021152": ["2026CSD0637", "MMMUT260001849", "Ramshakal", "CSE1B2", "T2"],
+  "2026021153": ["2026CSD0638", "MMMUT260001170", "Brijesh Babu", "CSE1B2", "T2"],
+  "2026021154": ["2026CSD0639", "MMMUT260000783", "Gaurav Mishra", "CSE1B2", "T2"],
+  "2026021155": ["2026CSD0640", "MMMUT260001914", "Santosh Kumar", "CSE1B2", "T2"],
+  "2026021156": ["2026CSD0641", "MMMUT260000255", "Saurabh Kumar", "CSE1B2", "T2"],
+  "2026021157": ["2026CSD0642", "MMMUT260003555", "Rajesh Kumar", "CSE1B2", "T2"],
+  "2026021158": ["2026CSD0643", "MMMUT260001307", "Moti Chandra Pandey", "CSE1B2", "T2"],
+  "2026021159": ["2026CSD0644", "MMMUT260003836", "Nandlal Gaur", "CSE1B2", "T2"],
+  "2026021160": ["2026CSD0645", "MMMUT260002905", "Sanjay Kumar Jha", "CSE1B2", "T2"],
+  "2026021161": ["2026CSD0646", "MMMUT260000530", "Awadhesh Kumar Tripathi", "CSE1B2", "T2"],
+  "2026021162": ["2026CSD0647", "MMMUT260004632", "Shiv Mohan Singh", "CSE1B2", "T2"],
+  "2026021163": ["2026CSD0648", "MMMUT260004215", "Raj Kumar Chaudhary", "CSE1B2", "T2"],
+  "2026021164": ["2026CSD0649", "MMMUT260001416", "Shyam Lal Chauhan", "CSE1B2", "T2"],
+  "2026021165": ["2026CSD0650", "MMMUT260002129", "Kuldeep Kumar Bharti", "CSE1B2", "T2"],
+  "2026021166": ["2026CSD0651", "MMMUT260000232", "Tilak Ram", "CSE1B2", "T2"],
+  "2026021167": ["2026CSD0652", "MMMUT260003869", "Santosh Kumar Jaiswal", "CSE1B2", "T2"],
+  "2026021168": ["2026CSD0653", "MMMUT260001600", "Pushpendra Kumar", "CSE1B2", "T2"],
+  "2026021169": ["2026CSD0654", "MMMUT260002054", "Rajesh Singh", "CSE1B2", "T2"],
+  "2026021170": ["2026CSD0655", "MMMUT260002344", "Rajanish Kumar Dixit", "CSE1B2", "T2"],
+  "2026021171": ["2026CSD0656", "MMMUT260004117", "Gyan Prakash Pathak", "CSE1B2", "T2"],
+  "2026021172": ["2026CSD0657", "MMMUT260004057", "Krishan Kumar Tripathi", "CSE1B2", "T2"],
+  "2026021173": ["2026CSD0658", "MMMUT260001242", "Dinesh Kumar Prajapati", "CSE1B2", "T2"],
+  "2026021201": ["2026CSD0659", "MMMUT260001550", "Manoj Kumar Tomar", "CSE1C1", "T1"],
+  "2026021202": ["2026CSD0660", "MMMUT260002255", "Brajendra Singh", "CSE1C1", "T1"],
+  "2026021203": ["2026CSD0661", "MMMUT260003139", "Anand Bhushan Nath Tripathi", "CSE1C1", "T1"],
+  "2026021204": ["2026CSD0662", "MMMUT260004930", "Kaushlendra Singh Solanki", "CSE1C1", "T1"],
+  "2026021205": ["2026CSD0663", "MMMUT260001027", "Rajkumar Gond", "CSE1C1", "T1"],
+  "2026021206": ["2026CSD0664", "MMMUT260002523", "Kailash Nath Kanaujiya", "CSE1C1", "T1"],
+  "2026021207": ["2026CSD0665", "MMMUT260000682", "Rakesh Kumar", "CSE1C1", "T1"],
+  "2026021208": ["2026CSD0666", "MMMUT260002062", "Dinesh Kumar Pachauri", "CSE1C1", "T1"],
+  "2026021209": ["2026CSD0667", "MMMUT260000270", "Ratnesh Kumar Srivastava", "CSE1C1", "T1"],
+  "2026021210": ["2026CSD0668", "MMMUT260002840", "Vijay Yadav", "CSE1C1", "T1"],
+  "2026021211": ["2026CSD0669", "MMMUT260003236", "Ramakant Agnihotri", "CSE1C1", "T1"],
+  "2026021212": ["2026CSD0670", "MMMUT260002362", "Ravindra Pandey", "CSE1C1", "T1"],
+  "2026021213": ["2026CSD0671", "MMMUT260004473", "Ajay Kumar Verma", "CSE1C1", "T1"],
+  "2026021214": ["2026CSD0672", "MMMUT260002736", "Vikramadityatiwari", "CSE1C1", "T1"],
+  "2026021215": ["2026CSD0673", "MMMUT260001552", "Pradeep Kumar", "CSE1C1", "T1"],
+  "2026021216": ["2026CSD0674", "MMMUT260002171", "Krishanveer Singh", "CSE1C1", "T1"],
+  "2026021217": ["2026CSD0675", "MMMUT260000155", "Chandrabhan Singh", "CSE1C1", "T1"],
+  "2026021218": ["2026CSD0676", "MMMUT260004343", "Pankaj Kumar", "CSE1C1", "T1"],
+  "2026021219": ["2026CSD0677", "MMMUT260000661", "Sanjay Singh", "CSE1C1", "T1"],
+  "2026021220": ["2026CSD0678", "MMMUT260001530", "Lal Bahadur", "CSE1C1", "T1"],
+  "2026021221": ["2026CSD0679", "MMMUT260001151", "Rajeev Kumar Mishra", "CSE1C1", "T1"],
+  "2026021222": ["2026CSD0680", "MMMUT260002841", "Durgesh Chaudhary", "CSE1C1", "T1"],
+  "2026021223": ["2026CSD0681", "MMMUT260001427", "Chhunnu Lal Yadav", "CSE1C1", "T1"],
+  "2026021224": ["2026CSD0682", "MMMUT260001596", "Kamal Kumar", "CSE1C1", "T1"],
+  "2026021225": ["2026CSD0683", "MMMUT260001675", "Banshraj Pal", "CSE1C1", "T1"],
+  "2026021226": ["2026CSD0684", "MMMUT260004288", "Mahesh Rajpoot", "CSE1C1", "T1"],
+  "2026021227": ["2026CSD0685", "MMMUT260000287", "Dharmanand Dhuliya", "CSE1C1", "T1"],
+  "2026021228": ["2026CSD0686", "MMMUT260000998", "Karunesh Kumar Tiwari", "CSE1C1", "T1"],
+  "2026021229": ["2026CSD0687", "MMMUT260001156", "Vinod Kumar", "CSE1C1", "T1"],
+  "2026021230": ["2026CSD0688", "MMMUT260003832", "Bhawan Kumar Kanaujiya", "CSE1C1", "T1"],
+  "2026021231": ["2026CSD0689", "MMMUT260003266", "Jai Prakash Soni", "CSE1C1", "T1"],
+  "2026021232": ["2026CSD0690", "MMMUT260002008", "Virendra Kumar", "CSE1C1", "T1"],
+  "2026021233": ["2026CSD0691", "MMMUT260004036", "Arvind Kumar Sharma", "CSE1C1", "T1"],
+  "2026021234": ["2026CSD0692", "MMMUT260004792", "Vinod Yadav", "CSE1C1", "T1"],
+  "2026021235": ["2026CSD0693", "MMMUT260002587", "Shriram", "CSE1C1", "T1"],
+  "2026021236": ["2026CSD0694", "MMMUT260000107", "Sanjeev Sharma", "CSE1C1", "T1"],
+  "2026021237": ["2026CSD0695", "MMMUT260001672", "Parveen Kumar", "CSE1C1", "T1"],
+  "2026021238": ["2026CSD0696", "MMMUT260002417", "Khalid Salman", "CSE1C2", "T2"],
+  "2026021239": ["2026CSD0697", "MMMUT260003413", "Diwakar Jain", "CSE1C2", "T2"],
+  "2026021240": ["2026CSD0698", "MMMUT260003347", "Sanjay Kumar", "CSE1C2", "T2"],
+  "2026021241": ["2026CSD0699", "MMMUT260000061", "Rudresh Mani Tripathi", "CSE1C2", "T2"],
+  "2026021242": ["2026CSD0700", "MMMUT260003257", "Brajesh Kumar", "CSE1C2", "T2"],
+  "2026021243": ["2026CSD0701", "MMMUT260004804", "Gavendra Rai", "CSE1C2", "T2"],
+  "2026021244": ["2026CSD0702", "MMMUT260002689", "Mohan Lal", "CSE1C2", "T2"],
+  "2026021245": ["2026CSD0703", "MMMUT260000217", "Radhey Shyam Maurya", "CSE1C2", "T2"],
+  "2026021246": ["2026CSD0704", "MMMUT260000086", "Swatantra Prakash Mishra", "CSE1C2", "T2"],
+  "2026021247": ["2026CSD0705", "MMMUT260000698", "Jaiprakash Jaiswal", "CSE1C2", "T2"],
+  "2026021248": ["2026CSD0706", "MMMUT260001284", "Rajkumar", "CSE1C2", "T2"],
+  "2026021249": ["2026CSD0707", "MMMUT260003337", "Arun Kumar Jaiswal", "CSE1C2", "T2"],
+  "2026021250": ["2026CSD0708", "MMMUT260004619", "Premlal Patel", "CSE1C2", "T2"],
+  "2026021251": ["2026CSD0709", "MMMUT260000340", "Bhaskar Deo Tiwari", "CSE1C2", "T2"],
+  "2026021252": ["2026CSD0710", "MMMUT260000011", "Sujeet Kumar Tiwari", "CSE1C2", "T2"],
+  "2026021253": ["2026CSD0711", "MMMUT260003230", "Adarsh Gupta", "CSE1C2", "T2"],
+  "2026021254": ["2026CSD0712", "MMMUT260002610", "Rakesh Kumar", "CSE1C2", "T2"],
+  "2026021255": ["2026CSD0713", "MMMUT260003614", "Ashwani Kumar Singh", "CSE1C2", "T2"],
+  "2026021256": ["2026CSD0714", "MMMUT260004461", "Utrichand", "CSE1C2", "T2"],
+  "2026021257": ["2026CSD0715", "MMMUT260000354", "Mukesh Agarwal", "CSE1C2", "T2"],
+  "2026021258": ["2026CSD0716", "MMMUT260002807", "Dharmendra Kumar Trivedi", "CSE1C2", "T2"],
+  "2026021259": ["2026CSD0717", "MMMUT260005119", "Narendra Kumar Shukla", "CSE1C2", "T2"],
+  "2026021260": ["2026CSD0718", "MMMUT260002601", "Raj Kumar", "CSE1C2", "T2"],
+  "2026021261": ["2026CSD0719", "MMMUT260004097", "Ramu Gupta", "CSE1C2", "T2"],
+  "2026021262": ["2026CSD0720", "MMMUT260000344", "Rajkumar", "CSE1C2", "T2"],
+  "2026021263": ["2026CSD0721", "MMMUT260002075", "Nitya Nand Tripathi", "CSE1C2", "T2"],
+  "2026021264": ["2026CSD0722", "MMMUT260005004", "Awdhesh Gupta", "CSE1C2", "T2"],
+  "2026021265": ["2026CSD0723", "MMMUT260001668", "Ravi Ranjan Singh", "CSE1C2", "T2"],
+  "2026021266": ["2026CSD0724", "MMMUT260002901", "Jaguveer Patel", "CSE1C2", "T2"],
+  "2026021267": ["2026CSD0725", "MMMUT260002849", "Akhilesh Kumar", "CSE1C2", "T2"],
+  "2026021268": ["2026CSD0726", "MMMUT260001959", "Anil Kumar Singh", "CSE1C2", "T2"],
+  "2026021269": ["2026CSD0727", "MMMUT260004276", "Ramprakash Verma", "CSE1C2", "T2"],
+  "2026021270": ["2026CSD0728", "MMMUT260000849", "Vaibhav Mohan", "CSE1C2", "T2"],
+  "2026021271": ["2026CSD0729", "MMMUT260002259", "Ramjee Jha", "CSE1C2", "T2"],
+  "2026021272": ["2026CSD0730", "MMMUT260003370", "Sudhir Kumar Tiwari", "CSE1C2", "T2"],
+  "2026021273": ["2026CSD0731", "MMMUT260002573", "Anil Kumar", "CSE1C2", "T2"],
+  "2026021301": ["2026CSD0732", "MMMUT260000294", "Sanjay Kumar Singh", "CSE1D1", "T1"],
+  "2026021302": ["2026CSD0733", "MMMUT260003455", "Pramod Kumar Dubey", "CSE1D1", "T1"],
+  "2026021303": ["2026CSD0734", "MMMUT260002292", "Asif Raza Khan", "CSE1D1", "T1"],
+  "2026021304": ["2026CSD0735", "MMMUT260000248", "Surymani", "CSE1D1", "T1"],
+  "2026021305": ["2026CSD0736", "MMMUT260000721", "Mahendra Kumar", "CSE1D1", "T1"],
+  "2026021306": ["2026CSD0737", "MMMUT260002041", "Achchhelal", "CSE1D1", "T1"],
+  "2026021307": ["2026CSD0738", "MMMUT260003402", "Rajendra Kumar Sonker", "CSE1D1", "T1"],
+  "2026021308": ["2026CSD0739", "MMMUT260001691", "Ramnaresh Prasad", "CSE1D1", "T1"],
+  "2026021309": ["2026CSD0740", "MMMUT260000767", "Akhlesh Sinha", "CSE1D1", "T1"],
+  "2026021310": ["2026CSD0741", "MMMUT260004045", "Sheo Babu Pal", "CSE1D1", "T1"],
+  "2026021311": ["2026CSD0742", "MMMUT260001747", "Saraju Singh", "CSE1D1", "T1"],
+  "2026021312": ["2026CSD0743", "MMMUT260002135", "Anand Kumar", "CSE1D1", "T1"],
+  "2026021313": ["2026CSD0744", "MMMUT260000093", "Guddu Prasad", "CSE1D1", "T1"],
+  "2026021314": ["2026CSD0745", "MMMUT260002386", "Akhilesh Mishra", "CSE1D1", "T1"],
+  "2026021315": ["2026CSD0746", "MMMUT260000102", "Vinod Kumar Singh", "CSE1D1", "T1"],
+  "2026021316": ["2026CSD0747", "MMMUT260005127", "Gaurav Kumar Singh", "CSE1D1", "T1"],
+  "2026021317": ["2026CSD0748", "MMMUT260003166", "Pawan Kumar", "CSE1D1", "T1"],
+  "2026021318": ["2026CSD0749", "MMMUT260000751", "Alok Gupta", "CSE1D1", "T1"],
+  "2026021319": ["2026CSD0750", "MMMUT260001799", "Dinesh Kumar", "CSE1D1", "T1"],
+  "2026021320": ["2026CSD0751", "MMMUT260000016", "Amit Kumar Tiwari", "CSE1D1", "T1"],
+  "2026021321": ["2026CSD0752", "MMMUT260000050", "Bhaskar Somani", "CSE1D1", "T1"],
+  "2026021322": ["2026CSD0753", "MMMUT260004458", "Karn Deo Singh", "CSE1D1", "T1"],
+  "2026021323": ["2026CSD0754", "MMMUT260003393", "Devendra Singh", "CSE1D1", "T1"],
+  "2026021324": ["2026CSD0755", "MMMUT260001037", "Shiv Bachan Yadav", "CSE1D1", "T1"],
+  "2026021325": ["2026CSD0756", "MMMUT260003248", "Sushil Kumar Chaurasiya", "CSE1D1", "T1"],
+  "2026021326": ["2026CSD0757", "MMMUT260001978", "Santosh Pal", "CSE1D1", "T1"],
+  "2026021327": ["2026CSD0758", "MMMUT260000532", "Achyutesh Kumar", "CSE1D1", "T1"],
+  "2026021328": ["2026CSD0759", "MMMUT260002450", "Badrul Hasan", "CSE1D1", "T1"],
+  "2026021329": ["2026CSD0760", "MMMUT260003570", "Gautam Kumar", "CSE1D1", "T1"],
+  "2026021330": ["2026CSD0761", "MMMUT260000882", "Bipin Kumar Singh", "CSE1D1", "T1"],
+  "2026021331": ["2026CSD0762", "MMMUT260002275", "Anand Swaroop", "CSE1D1", "T1"],
+  "2026021332": ["2026CSD0763", "MMMUT260001692", "Angad Lal Kanaujia", "CSE1D1", "T1"],
+  "2026021333": ["2026CSD0764", "MMMUT260002877", "Kushawaha Kant", "CSE1D1", "T1"],
+  "2026021334": ["2026CSD0765", "MMMUT260003581", "Pramod Kumar", "CSE1D1", "T1"],
+  "2026021335": ["2026CSD0766", "MMMUT260004085", "Rakesh Kumar", "CSE1D1", "T1"],
+  "2026021336": ["2026CSD0767", "MMMUT260001480", "Ajay Shankar Tripathi", "CSE1D1", "T1"],
+  "2026021337": ["2026CSD0768", "MMMUT260002868", "Nohari Lal Verma", "CSE1D1", "T1"],
+  "2026021338": ["2026CSD0769", "MMMUT260002853", "Mr Hari Prakash Jaiswal", "CSE1D2", "T2"],
+  "2026021339": ["2026CSD0770", "MMMUT260004327", "Nirbhay Singh", "CSE1D2", "T2"],
+  "2026021340": ["2026CSD0771", "MMMUT260001252", "Rajesh Kumar Mishra", "CSE1D2", "T2"],
+  "2026021341": ["2026CSD0772", "MMMUT260001623", "Dhirendra Kumar Gupta", "CSE1D2", "T2"],
+  "2026021342": ["2026CSD0773", "MMMUT260001774", "Gajendra Tripathi", "CSE1D2", "T2"],
+  "2026021343": ["2026CSD0774", "MMMUT260000968", "Pradeep Kumar Mishra", "CSE1D2", "T2"],
+  "2026021344": ["2026CSD0775", "MMMUT260004156", "Pankaj Kumar Tiwari", "CSE1D2", "T2"],
+  "2026021345": ["2026CSD0776", "MMMUT260002565", "Sunil Singh", "CSE1D2", "T2"],
+  "2026021346": ["2026CSD0777", "MMMUT260003445", "Avinash Kumar Gupta", "CSE1D2", "T2"],
+  "2026021347": ["2026CSD0778", "MMMUT260002269", "Paras Nath Prasad", "CSE1D2", "T2"],
+  "2026021348": ["2026CSD0779", "MMMUT260000844", "Amit Kumar Rastogi", "CSE1D2", "T2"],
+  "2026021349": ["2026CSD0780", "MMMUT260000866", "Pradeep Singh", "CSE1D2", "T2"],
+  "2026021350": ["2026CSD0781", "MMMUT260001341", "Jaiveer Singh", "CSE1D2", "T2"],
+  "2026021351": ["2026CSD0782", "MMMUT260002496", "Surendra Kumar Dubey", "CSE1D2", "T2"],
+  "2026021352": ["2026CSD0783", "MMMUT260000936", "Rajnarayan", "CSE1D2", "T2"],
+  "2026021353": ["2026CSD0784", "MMMUT260002656", "Badrinath Shukla", "CSE1D2", "T2"],
+  "2026021354": ["2026CSD0785", "MMMUT260000500", "Dinesh Kumar", "CSE1D2", "T2"],
+  "2026021355": ["2026CSD0786", "MMMUT260000631", "Sushil Kumar", "CSE1D2", "T2"],
+  "2026021356": ["2026CSD0787", "MMMUT260003951", "Krishna Pal Singh", "CSE1D2", "T2"],
+  "2026021357": ["2026CSD0788", "MMMUT260001233", "Sheshnath", "CSE1D2", "T2"],
+  "2026021358": ["2026CSD0789", "MMMUT260000669", "Krishna Kumar Gupta", "CSE1D2", "T2"],
+  "2026021359": ["2026CSD0790", "MMMUT260001974", "Ravindra Kumar Singh", "CSE1D2", "T2"],
+  "2026021360": ["2026CSD0791", "MMMUT260000640", "Shrish Kumar", "CSE1D2", "T2"],
+  "2026021361": ["2026CSD0792", "MMMUT260002393", "B K Srivastava", "CSE1D2", "T2"],
+  "2026021362": ["2026CSD0793", "MMMUT260002125", "Satyendra Singh", "CSE1D2", "T2"],
+  "2026021363": ["2026CSD0794", "MMMUT260001805", "Brajbhooshan Jharkharia", "CSE1D2", "T2"],
+  "2026021364": ["2026CSD0795", "MMMUT260004556", "Ghanshyam Das Agrawal", "CSE1D2", "T2"],
+  "2026021365": ["2026CSD0796", "MMMUT260001649", "Mahabir Mahto", "CSE1D2", "T2"],
+  "2026021366": ["2026CSD0797", "MMMUT260001996", "Durga Prasad", "CSE1D2", "T2"],
+  "2026021367": ["2026CSD0798", "MMMUT260000570", "Pawan Kumar", "CSE1D2", "T2"],
+  "2026021368": ["2026CSD0799", "MMMUT260004828", "Dhanesh Kumar", "CSE1D2", "T2"],
+  "2026021369": ["2026CSD0800", "MMMUT260003643", "Rajesh Gupta", "CSE1D2", "T2"],
+  "2026021370": ["2026CSD0801", "MMMUT260003239", "Bhikham Prasad", "CSE1D2", "T2"],
+  "2026021371": ["2026CSD0802", "MMMUT260003334", "Satendra Singh", "CSE1D2", "T2"],
+  "2026021372": ["2026CSD0803", "MMMUT260003008", "Kamlesh Gond", "CSE1D2", "T2"],
+  "2026021373": ["2026CSD0804", "MMMUT260004171", "Pavan Kumar Singh Rathore", "CSE1D2", "T2"],
+  "2026031001": ["2026EED0805", "MMMUT260000186", "Chandrashekhar Prasad", "EE1A1", "T1"],
+  "2026031002": ["2026EED0806", "MMMUT260002149", "Ajay Pratap Singh", "EE1A1", "T1"],
+  "2026031003": ["2026EED0807", "MMMUT260000883", "Ashok Kumar Pathak", "EE1A1", "T1"],
+  "2026031004": ["2026EED0808", "MMMUT260001232", "Raj Kumar Shukla", "EE1A1", "T1"],
+  "2026031005": ["2026EED0809", "MMMUT260001845", "Jang Bahadur Patel", "EE1A1", "T1"],
+  "2026031006": ["2026EED0810", "MMMUT260004002", "Kishan Lal Gupta", "EE1A1", "T1"],
+  "2026031007": ["2026EED0811", "MMMUT260000047", "Anil Kumar Sinha", "EE1A1", "T1"],
+  "2026031008": ["2026EED0812", "MMMUT260001520", "Sunil Kumar Mishra", "EE1A1", "T1"],
+  "2026031009": ["2026EED0813", "MMMUT260003607", "Shanker Lal Pandey", "EE1A1", "T1"],
+  "2026031010": ["2026EED0814", "MMMUT260000651", "Jitendra", "EE1A1", "T1"],
+  "2026031011": ["2026EED0815", "MMMUT260001324", "Binod Kumar Singh", "EE1A1", "T1"],
+  "2026031012": ["2026EED0816", "MMMUT260003491", "Sujit", "EE1A1", "T1"],
+  "2026031013": ["2026EED0817", "MMMUT260001231", "Sanjay Kumar Yadav", "EE1A1", "T1"],
+  "2026031014": ["2026EED0818", "MMMUT260004020", "Moti Yadav", "EE1A1", "T1"],
+  "2026031015": ["2026EED0819", "MMMUT260001478", "Sharad Kumar Singh", "EE1A1", "T1"],
+  "2026031016": ["2026EED0820", "MMMUT260004942", "Prabhakar Awasthi", "EE1A1", "T1"],
+  "2026031017": ["2026EED0821", "MMMUT260000658", "Kusehar Prasad", "EE1A1", "T1"],
+  "2026031018": ["2026EED0822", "MMMUT260002934", "Pradeep Kumar Shukla", "EE1A1", "T1"],
+  "2026031019": ["2026EED0823", "MMMUT260000854", "Horilal Yadav", "EE1A1", "T1"],
+  "2026031020": ["2026EED0824", "MMMUT260001854", "Rajesh Tripathi", "EE1A1", "T1"],
+  "2026031021": ["2026EED0825", "MMMUT260000247", "Santosh Jaiswal", "EE1A1", "T1"],
+  "2026031022": ["2026EED0826", "MMMUT260001129", "Rajveer Singh", "EE1A1", "T1"],
+  "2026031023": ["2026EED0827", "MMMUT260001713", "Munindra Kumar Gupta", "EE1A1", "T1"],
+  "2026031024": ["2026EED0828", "MMMUT260000213", "Dadan Yadv", "EE1A1", "T1"],
+  "2026031025": ["2026EED0829", "MMMUT260002874", "Deepak Kashyap", "EE1A1", "T1"],
+  "2026031026": ["2026EED0830", "MMMUT260002457", "Pawan Agrawal", "EE1A1", "T1"],
+  "2026031027": ["2026EED0831", "MMMUT260000919", "Tej Singh", "EE1A1", "T1"],
+  "2026031028": ["2026EED0832", "MMMUT260003089", "Naveen Kumar", "EE1A1", "T1"],
+  "2026031029": ["2026EED0833", "MMMUT260003718", "Rama Shankar", "EE1A1", "T1"],
+  "2026031030": ["2026EED0834", "MMMUT260002507", "Praveen Kumar", "EE1A1", "T1"],
+  "2026031031": ["2026EED0835", "MMMUT260000023", "Lalman Gond", "EE1A1", "T1"],
+  "2026031032": ["2026EED0836", "MMMUT260002683", "Raj Kumar Sharma", "EE1A1", "T1"],
+  "2026031033": ["2026EED0837", "MMMUT260003610", "Raj Vir Singh", "EE1A1", "T1"],
+  "2026031034": ["2026EED0838", "MMMUT260000407", "Anil Kumar Singh", "EE1A1", "T1"],
+  "2026031035": ["2026EED0839", "MMMUT260000351", "Sumit Gupta", "EE1A1", "T1"],
+  "2026031036": ["2026EED0840", "MMMUT260001384", "Arvind Yadav", "EE1A2", "T2"],
+  "2026031037": ["2026EED0841", "MMMUT260001979", "Chandrashekharyadav", "EE1A2", "T2"],
+  "2026031038": ["2026EED0842", "MMMUT260003398", "Neeraj Tiwari", "EE1A2", "T2"],
+  "2026031039": ["2026EED0843", "MMMUT260001597", "Arvind Kumar Dubey", "EE1A2", "T2"],
+  "2026031040": ["2026EED0844", "MMMUT260001045", "Amit Kumar", "EE1A2", "T2"],
+  "2026031041": ["2026EED0845", "MMMUT260002813", "Santosh Kumar Singh", "EE1A2", "T2"],
+  "2026031042": ["2026EED0846", "MMMUT260001117", "Mahesh Pratap Tripathi", "EE1A2", "T2"],
+  "2026031043": ["2026EED0847", "MMMUT260003135", "Sanjeev Tiwari", "EE1A2", "T2"],
+  "2026031044": ["2026EED0848", "MMMUT260002108", "Ravindra Prasad Sinha", "EE1A2", "T2"],
+  "2026031045": ["2026EED0849", "MMMUT260002153", "Ajay Singh", "EE1A2", "T2"],
+  "2026031046": ["2026EED0850", "MMMUT260001163", "Indra Kumar Dwivedi", "EE1A2", "T2"],
+  "2026031047": ["2026EED0851", "MMMUT260002607", "Raghunath Ghosh", "EE1A2", "T2"],
+  "2026031048": ["2026EED0852", "MMMUT260000571", "Inderjeet Singh", "EE1A2", "T2"],
+  "2026031049": ["2026EED0853", "MMMUT260000779", "Md Jawed Akhtar", "EE1A2", "T2"],
+  "2026031050": ["2026EED0854", "MMMUT260004502", "Mangal Prasad Maurya", "EE1A2", "T2"],
+  "2026031051": ["2026EED0855", "MMMUT260001999", "Ram Chandra", "EE1A2", "T2"],
+  "2026031052": ["2026EED0856", "MMMUT260001455", "Ayodhya Singh", "EE1A2", "T2"],
+  "2026031053": ["2026EED0857", "MMMUT260001609", "Mansingh Chauhan", "EE1A2", "T2"],
+  "2026031054": ["2026EED0858", "MMMUT260003049", "Santosh Singh", "EE1A2", "T2"],
+  "2026031055": ["2026EED0859", "MMMUT260001727", "Premnarayan Singh", "EE1A2", "T2"],
+  "2026031056": ["2026EED0860", "MMMUT260003022", "Bharat Singh", "EE1A2", "T2"],
+  "2026031057": ["2026EED0861", "MMMUT260001639", "Saleem Ansari", "EE1A2", "T2"],
+  "2026031058": ["2026EED0862", "MMMUT260004802", "Satendra Kumar", "EE1A2", "T2"],
+  "2026031059": ["2026EED0863", "MMMUT260000143", "Upendra Singh Bhadoriya", "EE1A2", "T2"],
+  "2026031060": ["2026EED0864", "MMMUT260001783", "Ganesh Kumar", "EE1A2", "T2"],
+  "2026031061": ["2026EED0865", "MMMUT260000962", "Ramesh Kumar", "EE1A2", "T2"],
+  "2026031062": ["2026EED0866", "MMMUT260001486", "Harish Kumar", "EE1A2", "T2"],
+  "2026031063": ["2026EED0867", "MMMUT260003220", "Sushil Mishra", "EE1A2", "T2"],
+  "2026031064": ["2026EED0868", "MMMUT260003877", "Dhruva Narayan Mishra", "EE1A2", "T2"],
+  "2026031065": ["2026EED0869", "MMMUT260003690", "Dhananjay Chaubey", "EE1A2", "T2"],
+  "2026031066": ["2026EED0870", "MMMUT260001981", "Bheem Sen", "EE1A2", "T2"],
+  "2026031067": ["2026EED0871", "MMMUT260001938", "Rakesh Kumar Singh", "EE1A2", "T2"],
+  "2026031068": ["2026EED0872", "MMMUT260001472", "Kamlesh Kumar", "EE1A2", "T2"],
+  "2026031069": ["2026EED0873", "MMMUT260001636", "Saheb Lal Yadav", "EE1A2", "T2"],
+  "2026031101": ["2026EED0874", "MMMUT260004429", "Mahesh Prasad", "EE1B1", "T1"],
+  "2026031102": ["2026EED0875", "MMMUT260000903", "Ajay Kumar", "EE1B1", "T1"],
+  "2026031103": ["2026EED0876", "MMMUT260002657", "Dayaram Maurya", "EE1B1", "T1"],
+  "2026031104": ["2026EED0877", "MMMUT260001347", "Nanheylal Dubey", "EE1B1", "T1"],
+  "2026031105": ["2026EED0878", "MMMUT260000668", "Durgesh Pandey", "EE1B1", "T1"],
+  "2026031106": ["2026EED0879", "MMMUT260000923", "Haribansh Dubey", "EE1B1", "T1"],
+  "2026031107": ["2026EED0880", "MMMUT260000489", "Anil Kumar Yadav", "EE1B1", "T1"],
+  "2026031108": ["2026EED0881", "MMMUT260003418", "Shiv Karan Savita", "EE1B1", "T1"],
+  "2026031109": ["2026EED0882", "MMMUT260001113", "Rajeev Gupta", "EE1B1", "T1"],
+  "2026031110": ["2026EED0883", "MMMUT260002442", "Shikhar Shukla", "EE1B1", "T1"],
+  "2026031111": ["2026EED0884", "MMMUT260004483", "Ram Prakash Mishra", "EE1B1", "T1"],
+  "2026031112": ["2026EED0885", "MMMUT260003246", "Ram Sukh", "EE1B1", "T1"],
+  "2026031113": ["2026EED0886", "MMMUT260002632", "Sanjay Pratap Singh", "EE1B1", "T1"],
+  "2026031114": ["2026EED0887", "MMMUT260003421", "Ashish Kumar Singh", "EE1B1", "T1"],
+  "2026031115": ["2026EED0888", "MMMUT260000885", "Arun Kumar Uttam", "EE1B1", "T1"],
+  "2026031116": ["2026EED0889", "MMMUT260003242", "Rajveer Singh", "EE1B1", "T1"],
+  "2026031117": ["2026EED0890", "MMMUT260001936", "Ram Naresh Agrahari", "EE1B1", "T1"],
+  "2026031118": ["2026EED0891", "MMMUT260002145", "Hasim Ali", "EE1B1", "T1"],
+  "2026031119": ["2026EED0892", "MMMUT260002196", "Vivek Shukla", "EE1B1", "T1"],
+  "2026031120": ["2026EED0893", "MMMUT260002239", "Badri Prasad", "EE1B1", "T1"],
+  "2026031121": ["2026EED0894", "MMMUT260001273", "Indal Singh", "EE1B1", "T1"],
+  "2026031122": ["2026EED0895", "MMMUT260001001", "Anil Kumar", "EE1B1", "T1"],
+  "2026031123": ["2026EED0896", "MMMUT260003346", "Satish Kumar Pandey", "EE1B1", "T1"],
+  "2026031124": ["2026EED0897", "MMMUT260001532", "Ravinder Kumar Pal", "EE1B1", "T1"],
+  "2026031125": ["2026EED0898", "MMMUT260002660", "Gyan Singh", "EE1B1", "T1"],
+  "2026031126": ["2026EED0899", "MMMUT260001325", "Kamta Yadav", "EE1B1", "T1"],
+  "2026031127": ["2026EED0900", "MMMUT260003496", "Vinod Kumar Singh", "EE1B1", "T1"],
+  "2026031128": ["2026EED0901", "MMMUT260002789", "Man Singh", "EE1B1", "T1"],
+  "2026031129": ["2026EED0902", "MMMUT260000443", "Yogesh Kumar", "EE1B1", "T1"],
+  "2026031130": ["2026EED0903", "MMMUT260000997", "Dushyant Kumar Singh", "EE1B1", "T1"],
+  "2026031131": ["2026EED0904", "MMMUT260001653", "Ram Asre", "EE1B1", "T1"],
+  "2026031132": ["2026EED0905", "MMMUT260004785", "Sanjay Pandey", "EE1B1", "T1"],
+  "2026031133": ["2026EED0906", "MMMUT260001174", "Dheeraj Gautam", "EE1B1", "T1"],
+  "2026031134": ["2026EED0907", "MMMUT260001249", "Umesh Kumar", "EE1B1", "T1"],
+  "2026031135": ["2026EED0908", "MMMUT260000875", "Shyam Veer Singh", "EE1B1", "T1"],
+  "2026031136": ["2026EED0909", "MMMUT260002933", "Balkishan Yadav", "EE1B2", "T2"],
+  "2026031137": ["2026EED0910", "MMMUT260001828", "Om Prakash Gupta", "EE1B2", "T2"],
+  "2026031138": ["2026EED0911", "MMMUT260002316", "Awadhesh Kumar Saroj", "EE1B2", "T2"],
+  "2026031139": ["2026EED0912", "MMMUT260000815", "Durga Dutt Singh", "EE1B2", "T2"],
+  "2026031140": ["2026EED0913", "MMMUT260003001", "Om Prakash Singh", "EE1B2", "T2"],
+  "2026031141": ["2026EED0914", "MMMUT260001613", "Dayashankar Prasad", "EE1B2", "T2"],
+  "2026031142": ["2026EED0915", "MMMUT260001505", "Amar Singh", "EE1B2", "T2"],
+  "2026031143": ["2026EED0916", "MMMUT260001625", "Chandrashekhar Yadav", "EE1B2", "T2"],
+  "2026031144": ["2026EED0917", "MMMUT260004005", "Pappu Kumar", "EE1B2", "T2"],
+  "2026031145": ["2026EED0918", "MMMUT260003660", "Ramesh Pandey", "EE1B2", "T2"],
+  "2026031146": ["2026EED0919", "MMMUT260000589", "Ram Sagar Shukla", "EE1B2", "T2"],
+  "2026031147": ["2026EED0920", "MMMUT260003015", "Narendra Singh Yadav", "EE1B2", "T2"],
+  "2026031148": ["2026EED0921", "MMMUT260000999", "Ravindra Singh Chauhan", "EE1B2", "T2"],
+  "2026031149": ["2026EED0922", "MMMUT260000695", "Ramawadh Yadav", "EE1B2", "T2"],
+  "2026031150": ["2026EED0923", "MMMUT260000179", "Bhaskar Jaiswal", "EE1B2", "T2"],
+  "2026031151": ["2026EED0924", "MMMUT260000738", "Durgesh Tiwari", "EE1B2", "T2"],
+  "2026031152": ["2026EED0925", "MMMUT260002600", "Pramod Kumar Roy", "EE1B2", "T2"],
+  "2026031153": ["2026EED0926", "MMMUT260003950", "Rakesh Kumar Mishra", "EE1B2", "T2"],
+  "2026031154": ["2026EED0927", "MMMUT260000896", "Bijay Sah", "EE1B2", "T2"],
+  "2026031155": ["2026EED0928", "MMMUT260001044", "Shivram Gond", "EE1B2", "T2"],
+  "2026031156": ["2026EED0929", "MMMUT260001304", "Brahma Nand Shukla", "EE1B2", "T2"],
+  "2026031157": ["2026EED0930", "MMMUT260002990", "Mohit Yadav", "EE1B2", "T2"],
+  "2026031158": ["2026EED0931", "MMMUT260003975", "Ram Suchit", "EE1B2", "T2"],
+  "2026031159": ["2026EED0932", "MMMUT260004931", "Sriram Singh", "EE1B2", "T2"],
+  "2026031160": ["2026EED0933", "MMMUT260001073", "Jitendra Kumar Singh", "EE1B2", "T2"],
+  "2026031161": ["2026EED0934", "MMMUT260001114", "Jitendra Nath Tiwari", "EE1B2", "T2"],
+  "2026031162": ["2026EED0935", "MMMUT260004167", "Jeetendra Kumar Sahu", "EE1B2", "T2"],
+  "2026031163": ["2026EED0936", "MMMUT260000870", "Pramod Kumar Tiwari", "EE1B2", "T2"],
+  "2026031164": ["2026EED0937", "MMMUT260004235", "Pradeep Sah", "EE1B2", "T2"],
+  "2026031165": ["2026EED0938", "MMMUT260001717", "Daya Nand Ram", "EE1B2", "T2"],
+  "2026031166": ["2026EED0939", "MMMUT260004735", "Ved Prakash", "EE1B2", "T2"],
+  "2026031167": ["2026EED0940", "MMMUT260001892", "Kuldeep Singh", "EE1B2", "T2"],
+  "2026031168": ["2026EED0941", "MMMUT260001165", "Hanumant Prasad Pandey", "EE1B2", "T2"],
+  "2026031169": ["2026EED0942", "MMMUT260000406", "Ashok Kumar", "EE1B2", "T2"],
+  "2026041001": ["2026ECD0943", "MMMUT260001315", "Ravish Sharma", "ECE1A1", "T1"],
+  "2026041002": ["2026ECD0944", "MMMUT260003564", "Subhash Chand", "ECE1A1", "T1"],
+  "2026041003": ["2026ECD0945", "MMMUT260000207", "Manoj Kumar Gupta", "ECE1A1", "T1"],
+  "2026041004": ["2026ECD0946", "MMMUT260002986", "Ashutosh Kumar", "ECE1A1", "T1"],
+  "2026041005": ["2026ECD0947", "MMMUT260001213", "Pawan Kumar", "ECE1A1", "T1"],
+  "2026041006": ["2026ECD0948", "MMMUT260003468", "Brijesh Kumar Singh", "ECE1A1", "T1"],
+  "2026041007": ["2026ECD0949", "MMMUT260000614", "Amit Kumar Mishra", "ECE1A1", "T1"],
+  "2026041008": ["2026ECD0950", "MMMUT260004814", "Yogendra Singh", "ECE1A1", "T1"],
+  "2026041009": ["2026ECD0951", "MMMUT260004393", "Ram Babu Kesharwani", "ECE1A1", "T1"],
+  "2026041010": ["2026ECD0952", "MMMUT260003738", "Amogh Kumar Yadav", "ECE1A1", "T1"],
+  "2026041011": ["2026ECD0953", "MMMUT260001863", "Harendra Kumar Saraswat", "ECE1A1", "T1"],
+  "2026041012": ["2026ECD0954", "MMMUT260000678", "Anil Sharma", "ECE1A1", "T1"],
+  "2026041013": ["2026ECD0955", "MMMUT260001991", "Arjun Gupta", "ECE1A1", "T1"],
+  "2026041014": ["2026ECD0956", "MMMUT260004778", "Yamvant Singh", "ECE1A1", "T1"],
+  "2026041015": ["2026ECD0957", "MMMUT260000862", "Mukesh Kumar Mishra", "ECE1A1", "T1"],
+  "2026041016": ["2026ECD0958", "MMMUT260003475", "Rampal", "ECE1A1", "T1"],
+  "2026041017": ["2026ECD0959", "MMMUT260003871", "Manish Kumar Nigam", "ECE1A1", "T1"],
+  "2026041018": ["2026ECD0960", "MMMUT260001897", "Shiv Pratap Sharma", "ECE1A1", "T1"],
+  "2026041019": ["2026ECD0961", "MMMUT260004189", "Bhavani Singh", "ECE1A1", "T1"],
+  "2026041020": ["2026ECD0962", "MMMUT260004145", "Kamlesh Kumar", "ECE1A1", "T1"],
+  "2026041021": ["2026ECD0963", "MMMUT260003309", "Pradeep Kumar Singh", "ECE1A1", "T1"],
+  "2026041022": ["2026ECD0964", "MMMUT260003854", "Pradeep Kumar Upadhyay", "ECE1A1", "T1"],
+  "2026041023": ["2026ECD0965", "MMMUT260003149", "Ramesh Prasad", "ECE1A1", "T1"],
+  "2026041024": ["2026ECD0966", "MMMUT260001757", "Vivek Misra", "ECE1A1", "T1"],
+  "2026041025": ["2026ECD0967", "MMMUT260001137", "Narpat Singh", "ECE1A1", "T1"],
+  "2026041026": ["2026ECD0968", "MMMUT260003158", "Manish Kumar Kharwar", "ECE1A1", "T1"],
+  "2026041027": ["2026ECD0969", "MMMUT260003510", "Romi Rathor", "ECE1A1", "T1"],
+  "2026041028": ["2026ECD0970", "MMMUT260000094", "Ravindra Kumar", "ECE1A1", "T1"],
+  "2026041029": ["2026ECD0971", "MMMUT260002699", "Dharmendra Kumar", "ECE1A1", "T1"],
+  "2026041030": ["2026ECD0972", "MMMUT260003936", "Amod Kumar Gaur", "ECE1A1", "T1"],
+  "2026041031": ["2026ECD0973", "MMMUT260002943", "Padmnabh Shukla", "ECE1A1", "T1"],
+  "2026041032": ["2026ECD0974", "MMMUT260004712", "Indresh Kumar", "ECE1A1", "T1"],
+  "2026041033": ["2026ECD0975", "MMMUT260001673", "Ashwani Kumar Singhal", "ECE1A1", "T1"],
+  "2026041034": ["2026ECD0976", "MMMUT260002079", "Rajkishor", "ECE1A1", "T1"],
+  "2026041035": ["2026ECD0977", "MMMUT260001998", "Parashuram Chaurasiya", "ECE1A1", "T1"],
+  "2026041036": ["2026ECD0978", "MMMUT260000237", "Lokendra Pal Singh", "ECE1A2", "T2"],
+  "2026041037": ["2026ECD0979", "MMMUT260000778", "Rakesh Mishra", "ECE1A2", "T2"],
+  "2026041038": ["2026ECD0980", "MMMUT260002172", "Rishi Pal", "ECE1A2", "T2"],
+  "2026041039": ["2026ECD0981", "MMMUT260001487", "Nanhe Lal", "ECE1A2", "T2"],
+  "2026041040": ["2026ECD0982", "MMMUT260003386", "Upendra Shankar", "ECE1A2", "T2"],
+  "2026041041": ["2026ECD0983", "MMMUT260000655", "Amar Nath Jha", "ECE1A2", "T2"],
+  "2026041042": ["2026ECD0984", "MMMUT260002960", "Visheshwar Narayan Mishra", "ECE1A2", "T2"],
+  "2026041043": ["2026ECD0985", "MMMUT260001026", "Sanjay Kumar Pandey", "ECE1A2", "T2"],
+  "2026041044": ["2026ECD0986", "MMMUT260002670", "Sunil Dutt Chaturvedi", "ECE1A2", "T2"],
+  "2026041045": ["2026ECD0987", "MMMUT260001364", "Akhilesh Pal", "ECE1A2", "T2"],
+  "2026041046": ["2026ECD0988", "MMMUT260000228", "Rajesh Prasad", "ECE1A2", "T2"],
+  "2026041047": ["2026ECD0989", "MMMUT260004249", "Late Deenanath Yadav", "ECE1A2", "T2"],
+  "2026041048": ["2026ECD0990", "MMMUT260001053", "Rakesh Kumar", "ECE1A2", "T2"],
+  "2026041049": ["2026ECD0991", "MMMUT260002053", "Nanhe Singh", "ECE1A2", "T2"],
+  "2026041050": ["2026ECD0992", "MMMUT260004162", "Gangendra Pratap Singh", "ECE1A2", "T2"],
+  "2026041051": ["2026ECD0993", "MMMUT260000621", "Mukesh Pal", "ECE1A2", "T2"],
+  "2026041052": ["2026ECD0994", "MMMUT260004423", "Karunesh Kumar Tripathi", "ECE1A2", "T2"],
+  "2026041053": ["2026ECD0995", "MMMUT260003331", "Rakesh Kumar Verma", "ECE1A2", "T2"],
+  "2026041054": ["2026ECD0996", "MMMUT260003341", "Mohd.furkan", "ECE1A2", "T2"],
+  "2026041055": ["2026ECD0997", "MMMUT260001929", "Rakesh Kumar", "ECE1A2", "T2"],
+  "2026041056": ["2026ECD0998", "MMMUT260000494", "Chandramani Tiwari", "ECE1A2", "T2"],
+  "2026041057": ["2026ECD0999", "MMMUT260002396", "Anant Prakash Pandey", "ECE1A2", "T2"],
+  "2026041058": ["2026ECD1000", "MMMUT260002195", "Narendra Prasad Tiwari", "ECE1A2", "T2"],
+  "2026041059": ["2026ECD1001", "MMMUT260001605", "Om Prakash Bhartiya", "ECE1A2", "T2"],
+  "2026041060": ["2026ECD1002", "MMMUT260002050", "Sanjay Kumar Pandey", "ECE1A2", "T2"],
+  "2026041061": ["2026ECD1003", "MMMUT260002756", "Santosh Kumar", "ECE1A2", "T2"],
+  "2026041062": ["2026ECD1004", "MMMUT260000069", "Balendra Chauhan", "ECE1A2", "T2"],
+  "2026041063": ["2026ECD1005", "MMMUT260002487", "Shailendra Singh", "ECE1A2", "T2"],
+  "2026041064": ["2026ECD1006", "MMMUT260001489", "Rakesh Kumar", "ECE1A2", "T2"],
+  "2026041065": ["2026ECD1007", "MMMUT260000206", "Janardan Tripathi", "ECE1A2", "T2"],
+  "2026041066": ["2026ECD1008", "MMMUT260001221", "Anil Kumar Prasad", "ECE1A2", "T2"],
+  "2026041067": ["2026ECD1009", "MMMUT260001112", "Prabhakant Yadav", "ECE1A2", "T2"],
+  "2026041068": ["2026ECD1010", "MMMUT260000057", "Manoj Kumar Chaurasia", "ECE1A2", "T2"],
+  "2026041069": ["2026ECD1011", "MMMUT260001877", "Vijay Kumar", "ECE1A2", "T2"],
+  "2026041101": ["2026ECD1012", "MMMUT260004738", "Manish Kumar Jha", "ECE1B1", "T1"],
+  "2026041102": ["2026ECD1013", "MMMUT260001562", "Shailendra Kumar Singh", "ECE1B1", "T1"],
+  "2026041103": ["2026ECD1014", "MMMUT260000124", "Raju Gupta", "ECE1B1", "T1"],
+  "2026041104": ["2026ECD1015", "MMMUT260002057", "Satya Prakash Yadav", "ECE1B1", "T1"],
+  "2026041105": ["2026ECD1016", "MMMUT260003858", "Sunil Kumar Singh", "ECE1B1", "T1"],
+  "2026041106": ["2026ECD1017", "MMMUT260003376", "Vinod Pandey", "ECE1B1", "T1"],
+  "2026041107": ["2026ECD1018", "MMMUT260002680", "Ram Nawal Chauhan", "ECE1B1", "T1"],
+  "2026041108": ["2026ECD1019", "MMMUT260004724", "Arun Kumar Yadav", "ECE1B1", "T1"],
+  "2026041109": ["2026ECD1020", "MMMUT260000412", "Late Dharmendra Kumar Shukla", "ECE1B1", "T1"],
+  "2026041110": ["2026ECD1021", "MMMUT260002718", "Raju Kumar", "ECE1B1", "T1"],
+  "2026041111": ["2026ECD1022", "MMMUT260004889", "Shankar Prasad", "ECE1B1", "T1"],
+  "2026041112": ["2026ECD1023", "MMMUT260001737", "Ajeet Gupta", "ECE1B1", "T1"],
+  "2026041113": ["2026ECD1024", "MMMUT260001042", "Vinod Kumar Gond", "ECE1B1", "T1"],
+  "2026041114": ["2026ECD1025", "MMMUT260000204", "Umesh", "ECE1B1", "T1"],
+  "2026041115": ["2026ECD1026", "MMMUT260000185", "Anil Kumar", "ECE1B1", "T1"],
+  "2026041116": ["2026ECD1027", "MMMUT260002505", "Vikram Pratap Singh", "ECE1B1", "T1"],
+  "2026041117": ["2026ECD1028", "MMMUT260001123", "Sanjog Kumar Arora", "ECE1B1", "T1"],
+  "2026041118": ["2026ECD1029", "MMMUT260001069", "Umesh Kumar", "ECE1B1", "T1"],
+  "2026041119": ["2026ECD1030", "MMMUT260004555", "Chandra Shekhar Singh", "ECE1B1", "T1"],
+  "2026041120": ["2026ECD1031", "MMMUT260002200", "Gyanendra Pratap Singh", "ECE1B1", "T1"],
+  "2026041121": ["2026ECD1032", "MMMUT260001941", "Brijendra Singh", "ECE1B1", "T1"],
+  "2026041122": ["2026ECD1033", "MMMUT260000563", "Dinesh Kumar", "ECE1B1", "T1"],
+  "2026041123": ["2026ECD1034", "MMMUT260002641", "Ram Kripal", "ECE1B1", "T1"],
+  "2026041124": ["2026ECD1035", "MMMUT260003876", "Sushil Dixit", "ECE1B1", "T1"],
+  "2026041125": ["2026ECD1036", "MMMUT260003407", "Shekhar Sharma", "ECE1B1", "T1"],
+  "2026041126": ["2026ECD1037", "MMMUT260002608", "Akhilesh Yadav", "ECE1B1", "T1"],
+  "2026041127": ["2026ECD1038", "MMMUT260000393", "Chandra Shekhar Singh", "ECE1B1", "T1"],
+  "2026041128": ["2026ECD1039", "MMMUT260002333", "Mumtaj Ansari", "ECE1B1", "T1"],
+  "2026041129": ["2026ECD1040", "MMMUT260002510", "Kaushal Gupta", "ECE1B1", "T1"],
+  "2026041130": ["2026ECD1041", "MMMUT260002031", "Manoj Kumar Singh Rana", "ECE1B1", "T1"],
+  "2026041131": ["2026ECD1042", "MMMUT260004185", "Shiv Prasad Singh", "ECE1B1", "T1"],
+  "2026041132": ["2026ECD1043", "MMMUT260002895", "Ashok Kumar Gupta", "ECE1B1", "T1"],
+  "2026041133": ["2026ECD1044", "MMMUT260000466", "Rajesh Kumar", "ECE1B1", "T1"],
+  "2026041134": ["2026ECD1045", "MMMUT260002424", "Mukesh Kumar Verma", "ECE1B1", "T1"],
+  "2026041135": ["2026ECD1046", "MMMUT260001721", "Shatrudhan Paswan", "ECE1B1", "T1"],
+  "2026041136": ["2026ECD1047", "MMMUT260000645", "Jaspal Singh", "ECE1B2", "T2"],
+  "2026041137": ["2026ECD1048", "MMMUT260000639", "Ravindra Kumar Malviya", "ECE1B2", "T2"],
+  "2026041138": ["2026ECD1049", "MMMUT260001881", "Shivakant Upadhyay", "ECE1B2", "T2"],
+  "2026041139": ["2026ECD1050", "MMMUT260002225", "Abhay Kumar Tiwari", "ECE1B2", "T2"],
+  "2026041140": ["2026ECD1051", "MMMUT260004379", "Prabhat Kumar", "ECE1B2", "T2"],
+  "2026041141": ["2026ECD1052", "MMMUT260003804", "Umashankar", "ECE1B2", "T2"],
+  "2026041142": ["2026ECD1053", "MMMUT260002884", "Dhananjay Kumar Ojha", "ECE1B2", "T2"],
+  "2026041143": ["2026ECD1054", "MMMUT260002972", "Ashok Kumar", "ECE1B2", "T2"],
+  "2026041144": ["2026ECD1055", "MMMUT260004296", "Deepak Kumar", "ECE1B2", "T2"],
+  "2026041145": ["2026ECD1056", "MMMUT260002847", "Tejpal Saini", "ECE1B2", "T2"],
+  "2026041146": ["2026ECD1057", "MMMUT260002909", "Arun Kumar Gupta", "ECE1B2", "T2"],
+  "2026041147": ["2026ECD1058", "MMMUT260000239", "Parag Kumar Srivastava", "ECE1B2", "T2"],
+  "2026041148": ["2026ECD1059", "MMMUT260000113", "Rajesh Kumar", "ECE1B2", "T2"],
+  "2026041149": ["2026ECD1060", "MMMUT260000041", "Avishek Sachan", "ECE1B2", "T2"],
+  "2026041150": ["2026ECD1061", "MMMUT260004843", "Sanjay Kumar Jaiswal", "ECE1B2", "T2"],
+  "2026041151": ["2026ECD1062", "MMMUT260004101", "Anil Kumar Tripathi", "ECE1B2", "T2"],
+  "2026041152": ["2026ECD1063", "MMMUT260001688", "Rajesh Gupta", "ECE1B2", "T2"],
+  "2026041153": ["2026ECD1064", "MMMUT260003709", "Sanjiv Kumar Tiwari", "ECE1B2", "T2"],
+  "2026041154": ["2026ECD1065", "MMMUT260003433", "Anil Kumar Singh", "ECE1B2", "T2"],
+  "2026041155": ["2026ECD1066", "MMMUT260002252", "Anil Kumar Singh", "ECE1B2", "T2"],
+  "2026041156": ["2026ECD1067", "MMMUT260000395", "Sunil Gupta", "ECE1B2", "T2"],
+  "2026041157": ["2026ECD1068", "MMMUT260001464", "Ramesh Kumar", "ECE1B2", "T2"],
+  "2026041158": ["2026ECD1069", "MMMUT260001398", "Piyush Kumar Singh", "ECE1B2", "T2"],
+  "2026041159": ["2026ECD1070", "MMMUT260003874", "Santosh Kumar Samir", "ECE1B2", "T2"],
+  "2026041160": ["2026ECD1071", "MMMUT260002445", "Shyam Babu Agrawal", "ECE1B2", "T2"],
+  "2026041161": ["2026ECD1072", "MMMUT260000784", "Pradeep Kumar Sagar", "ECE1B2", "T2"],
+  "2026041162": ["2026ECD1073", "MMMUT260002796", "Mukesh Kumar", "ECE1B2", "T2"],
+  "2026041163": ["2026ECD1074", "MMMUT260000352", "Rajveer Singh", "ECE1B2", "T2"],
+  "2026041164": ["2026ECD1075", "MMMUT260001009", "Vivek Kumar", "ECE1B2", "T2"],
+  "2026041165": ["2026ECD1076", "MMMUT260001214", "Sushil Kumar Tiwari", "ECE1B2", "T2"],
+  "2026041166": ["2026ECD1077", "MMMUT260001056", "Jainendra Kumar Singh", "ECE1B2", "T2"],
+  "2026041167": ["2026ECD1078", "MMMUT260003682", "Vinod Kasera", "ECE1B2", "T2"],
+  "2026041168": ["2026ECD1079", "MMMUT260000401", "Sanjay Kumar Singh", "ECE1B2", "T2"],
+  "2026041169": ["2026ECD1080", "MMMUT260004347", "Shiv Lakhan Singh", "ECE1B2", "T2"],
+  "2026041201": ["2026ECD1081", "MMMUT260003467", "Shiv Prakash Singh Yadav", "ECE1C1", "T1"],
+  "2026041202": ["2026ECD1082", "MMMUT260002346", "Rambir Sharma", "ECE1C1", "T1"],
+  "2026041203": ["2026ECD1083", "MMMUT260000063", "Pradeep Kumar", "ECE1C1", "T1"],
+  "2026041204": ["2026ECD1084", "MMMUT260001630", "Arun Kumar Mishra", "ECE1C1", "T1"],
+  "2026041205": ["2026ECD1085", "MMMUT260003932", "Chandrapal Singh", "ECE1C1", "T1"],
+  "2026041206": ["2026ECD1086", "MMMUT260003959", "Vakil Siddiqui", "ECE1C1", "T1"],
+  "2026041207": ["2026ECD1087", "MMMUT260004325", "Abhay Kumar Gupta", "ECE1C1", "T1"],
+  "2026041208": ["2026ECD1088", "MMMUT260001361", "Bansh Bahadur Yadav", "ECE1C1", "T1"],
+  "2026041209": ["2026ECD1089", "MMMUT260000523", "Kamal Kishore Sharma", "ECE1C1", "T1"],
+  "2026041210": ["2026ECD1090", "MMMUT260001100", "Ram Karan", "ECE1C1", "T1"],
+  "2026041211": ["2026ECD1091", "MMMUT260004114", "Sunil Kumar", "ECE1C1", "T1"],
+  "2026041212": ["2026ECD1092", "MMMUT260003078", "Raj Kishor Singh", "ECE1C1", "T1"],
+  "2026041213": ["2026ECD1093", "MMMUT260003490", "Surya Pal Singh", "ECE1C1", "T1"],
+  "2026041214": ["2026ECD1094", "MMMUT260004183", "Pankaj Kumar Kulshrestha", "ECE1C1", "T1"],
+  "2026041215": ["2026ECD1095", "MMMUT260000485", "Sushil Kant Mishra", "ECE1C1", "T1"],
+  "2026041216": ["2026ECD1096", "MMMUT260001052", "Vijay Pratap Singh", "ECE1C1", "T1"],
+  "2026041217": ["2026ECD1097", "MMMUT260002679", "Avadhesh Kumar Yadav", "ECE1C1", "T1"],
+  "2026041218": ["2026ECD1098", "MMMUT260001062", "Sushil Kumar", "ECE1C1", "T1"],
+  "2026041219": ["2026ECD1099", "MMMUT260000192", "Ajay Singh", "ECE1C1", "T1"],
+  "2026041220": ["2026ECD1100", "MMMUT260003826", "Shashi Chaudhary", "ECE1C1", "T1"],
+  "2026041221": ["2026ECD1101", "MMMUT260002914", "Shiv Prakash Rao", "ECE1C1", "T1"],
+  "2026041222": ["2026ECD1102", "MMMUT260000411", "Krishna Kumar", "ECE1C1", "T1"],
+  "2026041223": ["2026ECD1103", "MMMUT260003684", "Rajendra Prasad Yadav", "ECE1C1", "T1"],
+  "2026041224": ["2026ECD1104", "MMMUT260001258", "Yogesh Jain", "ECE1C1", "T1"],
+  "2026041225": ["2026ECD1105", "MMMUT260000652", "Satyendra Kumar Mishra", "ECE1C1", "T1"],
+  "2026041226": ["2026ECD1106", "MMMUT260000480", "Durgesh Kumar Thakur", "ECE1C1", "T1"],
+  "2026041227": ["2026ECD1107", "MMMUT260001306", "Aditya Kumar Tiwari", "ECE1C1", "T1"],
+  "2026041228": ["2026ECD1108", "MMMUT260003100", "Rakesh Babu Vishwakarma", "ECE1C1", "T1"],
+  "2026041229": ["2026ECD1109", "MMMUT260001704", "Markandey Yadav", "ECE1C1", "T1"],
+  "2026041230": ["2026ECD1110", "MMMUT260002974", "Suryanath Prajapati", "ECE1C1", "T1"],
+  "2026041231": ["2026ECD1111", "MMMUT260002535", "Lalit Gupta", "ECE1C1", "T1"],
+  "2026041232": ["2026ECD1112", "MMMUT260002257", "Tarun Kumar Poddar", "ECE1C1", "T1"],
+  "2026041233": ["2026ECD1113", "MMMUT260002524", "Madan Mohan", "ECE1C1", "T1"],
+  "2026041234": ["2026ECD1114", "MMMUT260003696", "Mohan Lal Gangwar", "ECE1C1", "T1"],
+  "2026041235": ["2026ECD1115", "MMMUT260003527", "Vijay Kumar", "ECE1C1", "T1"],
+  "2026041236": ["2026ECD1116", "MMMUT260003023", "Akhilesh Kumar Gupta", "ECE1C2", "T2"],
+  "2026041237": ["2026ECD1117", "MMMUT260001712", "Ramji Prajapati", "ECE1C2", "T2"],
+  "2026041238": ["2026ECD1118", "MMMUT260003046", "Neeraj Kumar", "ECE1C2", "T2"],
+  "2026041239": ["2026ECD1119", "MMMUT260002893", "Vivek Tiwari", "ECE1C2", "T2"],
+  "2026041240": ["2026ECD1120", "MMMUT260000159", "Abhay Kumar Verma", "ECE1C2", "T2"],
+  "2026041241": ["2026ECD1121", "MMMUT260001872", "Pavan Kumar", "ECE1C2", "T2"],
+  "2026041242": ["2026ECD1122", "MMMUT260000498", "Sundar Singh", "ECE1C2", "T2"],
+  "2026041243": ["2026ECD1123", "MMMUT260004107", "Amit Srivastava", "ECE1C2", "T2"],
+  "2026041244": ["2026ECD1124", "MMMUT260000301", "Mitthu Lal", "ECE1C2", "T2"],
+  "2026041245": ["2026ECD1125", "MMMUT260000725", "Vijay Kumar Shukla", "ECE1C2", "T2"],
+  "2026041246": ["2026ECD1126", "MMMUT260001850", "Ravi Mohan Rastogi", "ECE1C2", "T2"],
+  "2026041247": ["2026ECD1127", "MMMUT260000472", "Pankaj Bhardwaj", "ECE1C2", "T2"],
+  "2026041248": ["2026ECD1128", "MMMUT260003846", "Rajendra Prasad", "ECE1C2", "T2"],
+  "2026041249": ["2026ECD1129", "MMMUT260001401", "Rajeev Tripathi", "ECE1C2", "T2"],
+  "2026041250": ["2026ECD1130", "MMMUT260001770", "Subash Patel", "ECE1C2", "T2"],
+  "2026041251": ["2026ECD1131", "MMMUT260000612", "Ghanshyam Das Jaiswar", "ECE1C2", "T2"],
+  "2026041252": ["2026ECD1132", "MMMUT260002773", "Awadhesh Verma", "ECE1C2", "T2"],
+  "2026041253": ["2026ECD1133", "MMMUT260000282", "Ramesh Chandra", "ECE1C2", "T2"],
+  "2026041254": ["2026ECD1134", "MMMUT260003597", "Rajesh Choudhary", "ECE1C2", "T2"],
+  "2026041255": ["2026ECD1135", "MMMUT260000127", "Dharmendra Kumar Gautam", "ECE1C2", "T2"],
+  "2026041256": ["2026ECD1136", "MMMUT260004372", "Anil Gaud", "ECE1C2", "T2"],
+  "2026041257": ["2026ECD1137", "MMMUT260000514", "Jagram", "ECE1C2", "T2"],
+  "2026041258": ["2026ECD1138", "MMMUT260004266", "Shailendra Kumar", "ECE1C2", "T2"],
+  "2026041259": ["2026ECD1139", "MMMUT260003031", "Avneesh Kumar Maurya", "ECE1C2", "T2"],
+  "2026041260": ["2026ECD1140", "MMMUT260004240", "Dinesh Singh", "ECE1C2", "T2"],
+  "2026041261": ["2026ECD1141", "MMMUT260002187", "Pankaj Srivastav", "ECE1C2", "T2"],
+  "2026041262": ["2026ECD1142", "MMMUT260000133", "Virbal Singh Kushwaha", "ECE1C2", "T2"],
+  "2026041263": ["2026ECD1143", "MMMUT260002061", "Buddhu Paswan", "ECE1C2", "T2"],
+  "2026041264": ["2026ECD1144", "MMMUT260002046", "Vishnu Kumar Singh", "ECE1C2", "T2"],
+  "2026041265": ["2026ECD1145", "MMMUT260002052", "Harikishor Gupta", "ECE1C2", "T2"],
+  "2026041266": ["2026ECD1146", "MMMUT260004146", "Surendra Kumar Bharati", "ECE1C2", "T2"],
+  "2026041267": ["2026ECD1147", "MMMUT260004328", "Ram Prakash", "ECE1C2", "T2"],
+  "2026041268": ["2026ECD1148", "MMMUT260001910", "Ram Sajeevan", "ECE1C2", "T2"],
+  "2026041269": ["2026ECD1149", "MMMUT260002919", "Manoj Kumar", "ECE1C2", "T2"],
+  "2026041301": ["2026IOT1150", "MMMUT260001651", "Deepak Kumar Bhartiya", "IOT1A1", "T1"],
+  "2026041302": ["2026IOT1151", "MMMUT260002719", "Jai Pratap Singh", "IOT1A1", "T1"],
+  "2026041303": ["2026IOT1152", "MMMUT260003772", "Manoj Gupta", "IOT1A1", "T1"],
+  "2026041304": ["2026IOT1153", "MMMUT260000419", "Ajay Srivastava", "IOT1A1", "T1"],
+  "2026041305": ["2026IOT1154", "MMMUT260000758", "Sunil Kumar", "IOT1A1", "T1"],
+  "2026041306": ["2026IOT1155", "MMMUT260000745", "Manohar Shukla", "IOT1A1", "T1"],
+  "2026041307": ["2026IOT1156", "MMMUT260003461", "Vijay Sharma", "IOT1A1", "T1"],
+  "2026041308": ["2026IOT1157", "MMMUT260000650", "Ram Shankar", "IOT1A1", "T1"],
+  "2026041309": ["2026IOT1158", "MMMUT260003143", "Sarvjeet Ram", "IOT1A1", "T1"],
+  "2026041310": ["2026IOT1159", "MMMUT260000798", "Tej Bahadur Yadav", "IOT1A1", "T1"],
+  "2026041311": ["2026IOT1160", "MMMUT260000303", "Radhey Shyam Gupta", "IOT1A1", "T1"],
+  "2026041312": ["2026IOT1161", "MMMUT260000717", "Sujeet Singh", "IOT1A1", "T1"],
+  "2026041313": ["2026IOT1162", "MMMUT260001357", "Rajneesh Kumar Srivastava", "IOT1A1", "T1"],
+  "2026041314": ["2026IOT1163", "MMMUT260000135", "Chandra Mohan", "IOT1A1", "T1"],
+  "2026041315": ["2026IOT1164", "MMMUT260002578", "Maheshwar Kumar Dubey", "IOT1A1", "T1"],
+  "2026041316": ["2026IOT1165", "MMMUT260000189", "Rajnish Srivastav", "IOT1A1", "T1"],
+  "2026041317": ["2026IOT1166", "MMMUT260003026", "Anil Kumar", "IOT1A1", "T1"],
+  "2026041318": ["2026IOT1167", "MMMUT260004401", "Shiv Balak", "IOT1A1", "T1"],
+  "2026041319": ["2026IOT1168", "MMMUT260002060", "Akhilesh Kumar Chaturvedi", "IOT1A1", "T1"],
+  "2026041320": ["2026IOT1169", "MMMUT260002511", "Narendra Kumar", "IOT1A1", "T1"],
+  "2026041321": ["2026IOT1170", "MMMUT260001033", "Dasharath Chauhan", "IOT1A1", "T1"],
+  "2026041322": ["2026IOT1171", "MMMUT260000979", "Ajitendra Singh Parihar", "IOT1A1", "T1"],
+  "2026041323": ["2026IOT1172", "MMMUT260001382", "Phool Chandra", "IOT1A1", "T1"],
+  "2026041324": ["2026IOT1173", "MMMUT260004089", "Komal Chandra", "IOT1A1", "T1"],
+  "2026041325": ["2026IOT1174", "MMMUT260000464", "Awadh Bihari", "IOT1A1", "T1"],
+  "2026041326": ["2026IOT1175", "MMMUT260001523", "Ravishankar Yadav", "IOT1A1", "T1"],
+  "2026041327": ["2026IOT1176", "MMMUT260000974", "Harendra Kushawaha", "IOT1A1", "T1"],
+  "2026041328": ["2026IOT1177", "MMMUT260000197", "Avadhesh Kumar Gupta", "IOT1A1", "T1"],
+  "2026041329": ["2026IOT1178", "MMMUT260001025", "Vijay Gupta", "IOT1A1", "T1"],
+  "2026041330": ["2026IOT1179", "MMMUT260003556", "Chandra Prakash Agrawal", "IOT1A1", "T1"],
+  "2026041331": ["2026IOT1180", "MMMUT260004316", "Arvind Mishra", "IOT1A1", "T1"],
+  "2026041332": ["2026IOT1181", "MMMUT260002295", "Anoop Kumar", "IOT1A1", "T1"],
+  "2026041333": ["2026IOT1182", "MMMUT260001266", "Virendra Kumar Gupta", "IOT1A1", "T1"],
+  "2026041334": ["2026IOT1183", "MMMUT260000162", "Aditya Awasthi", "IOT1A1", "T1"],
+  "2026041335": ["2026IOT1184", "MMMUT260003061", "Rakesh Kumar", "IOT1A1", "T1"],
+  "2026041336": ["2026IOT1185", "MMMUT260002544", "Swatantra Kumar Singh", "IOT1A2", "T2"],
+  "2026041337": ["2026IOT1186", "MMMUT260002809", "Daljeet Singh", "IOT1A2", "T2"],
+  "2026041338": ["2026IOT1187", "MMMUT260003110", "Kuntesh Kumar", "IOT1A2", "T2"],
+  "2026041339": ["2026IOT1188", "MMMUT260001601", "Prakash Chandra Sethy", "IOT1A2", "T2"],
+  "2026041340": ["2026IOT1189", "MMMUT260001576", "Shri Pradeep Kumar Gautam", "IOT1A2", "T2"],
+  "2026041341": ["2026IOT1190", "MMMUT260000212", "Anup Kumar Chaurasia", "IOT1A2", "T2"],
+  "2026041342": ["2026IOT1191", "MMMUT260003867", "Deepak Kumar Barnawal", "IOT1A2", "T2"],
+  "2026041343": ["2026IOT1192", "MMMUT260002747", "Ajay Kumar", "IOT1A2", "T2"],
+  "2026041344": ["2026IOT1193", "MMMUT260004998", "Indrish Suri", "IOT1A2", "T2"],
+  "2026041345": ["2026IOT1194", "MMMUT260004096", "Kali Charan", "IOT1A2", "T2"],
+  "2026041346": ["2026IOT1195", "MMMUT260003278", "Mahendra Prasad Gond", "IOT1A2", "T2"],
+  "2026041347": ["2026IOT1196", "MMMUT260003047", "Rajeev Kumar", "IOT1A2", "T2"],
+  "2026041348": ["2026IOT1197", "MMMUT260004037", "Kashi Prasad Verma", "IOT1A2", "T2"],
+  "2026041349": ["2026IOT1198", "MMMUT260004468", "Rajiv Kumar", "IOT1A2", "T2"],
+  "2026041350": ["2026IOT1199", "MMMUT260000284", "Sanjay Kumar", "IOT1A2", "T2"],
+  "2026041351": ["2026IOT1200", "MMMUT260004143", "Awadhesh Kumar Yadav", "IOT1A2", "T2"],
+  "2026041352": ["2026IOT1201", "MMMUT260000169", "Vinay Kumar Tiwari", "IOT1A2", "T2"],
+  "2026041353": ["2026IOT1202", "MMMUT260003569", "Ram Naresh Maurya", "IOT1A2", "T2"],
+  "2026041354": ["2026IOT1203", "MMMUT260000611", "Chandra Prakash Mishra", "IOT1A2", "T2"],
+  "2026041355": ["2026IOT1204", "MMMUT260003585", "Santosh Kumar Upadhyay", "IOT1A2", "T2"],
+  "2026041356": ["2026IOT1205", "MMMUT260002872", "Jayprakash", "IOT1A2", "T2"],
+  "2026041357": ["2026IOT1206", "MMMUT260000675", "Vinod Kevre", "IOT1A2", "T2"],
+  "2026041358": ["2026IOT1207", "MMMUT260001655", "Rajesh Kumar Srivastava", "IOT1A2", "T2"],
+  "2026041359": ["2026IOT1208", "MMMUT260000045", "Vijay Bharti", "IOT1A2", "T2"],
+  "2026041360": ["2026IOT1209", "MMMUT260002648", "Santosh Kumar Maurya", "IOT1A2", "T2"],
+  "2026041361": ["2026IOT1210", "MMMUT260004055", "Prabhat Tiwari", "IOT1A2", "T2"],
+  "2026041362": ["2026IOT1211", "MMMUT260000131", "Parshuram Mishra", "IOT1A2", "T2"],
+  "2026041363": ["2026IOT1212", "MMMUT260002007", "Rakesh Mishra", "IOT1A2", "T2"],
+  "2026041364": ["2026IOT1213", "MMMUT260000888", "Bhanu Pratap Kashyap", "IOT1A2", "T2"],
+  "2026041365": ["2026IOT1214", "MMMUT260002375", "Gauri Shankar", "IOT1A2", "T2"],
+  "2026041366": ["2026IOT1215", "MMMUT260001343", "Pavan Kumar Shukla", "IOT1A2", "T2"],
+  "2026041367": ["2026IOT1216", "MMMUT260001907", "Upendra Kumar", "IOT1A2", "T2"],
+  "2026041368": ["2026IOT1217", "MMMUT260002830", "Alok Kumar Rai", "IOT1A2", "T2"],
+  "2026041369": ["2026IOT1218", "MMMUT260003033", "Ratan Kumar Choudhary", "IOT1A2", "T2"],
+  "2026051001": ["2026MED1219", "MMMUT260000080", "Rajesh Sharma", "ME1A1", "T1"],
+  "2026051002": ["2026MED1220", "MMMUT260003955", "Bharat Lal", "ME1A1", "T1"],
+  "2026051003": ["2026MED1221", "MMMUT260003118", "Rajesh Kumar Pandey", "ME1A1", "T1"],
+  "2026051004": ["2026MED1222", "MMMUT260002873", "Vinod Sah", "ME1A1", "T1"],
+  "2026051005": ["2026MED1223", "MMMUT260000348", "Sanjay Kumar", "ME1A1", "T1"],
+  "2026051006": ["2026MED1224", "MMMUT260002005", "Ajay Kumar Singh", "ME1A1", "T1"],
+  "2026051007": ["2026MED1225", "MMMUT260000632", "Neeraj Kumar Bakshi", "ME1A1", "T1"],
+  "2026051008": ["2026MED1226", "MMMUT260006794", "Naveen Goyal", "ME1A1", "T1"],
+  "2026051009": ["2026MED1227", "MMMUT260000150", "Anil Kumar", "ME1A1", "T1"],
+  "2026051010": ["2026MED1228", "MMMUT260004573", "Pramod Singh", "ME1A1", "T1"],
+  "2026051011": ["2026MED1229", "MMMUT260004294", "Heera Prasad Gond", "ME1A1", "T1"],
+  "2026051012": ["2026MED1230", "MMMUT260001415", "Manoraj Pal", "ME1A1", "T1"],
+  "2026051013": ["2026MED1231", "MMMUT260003175", "Awadhesh", "ME1A1", "T1"],
+  "2026051014": ["2026MED1232", "MMMUT260001414", "Ajay Kumar Pandey", "ME1A1", "T1"],
+  "2026051015": ["2026MED1233", "MMMUT260004399", "Ashwani Kumar Singh", "ME1A1", "T1"],
+  "2026051016": ["2026MED1234", "MMMUT260000056", "Ram Kumar Gupta", "ME1A1", "T1"],
+  "2026051017": ["2026MED1235", "MMMUT260001269", "Govind Yadav", "ME1A1", "T1"],
+  "2026051018": ["2026MED1236", "MMMUT260001591", "Rajesh Kumar Yadav", "ME1A1", "T1"],
+  "2026051019": ["2026MED1237", "MMMUT260002574", "Ramesh Jaiswal", "ME1A1", "T1"],
+  "2026051020": ["2026MED1238", "MMMUT260002967", "Manoj Kumar Singh", "ME1A1", "T1"],
+  "2026051021": ["2026MED1239", "MMMUT260003903", "Prahlad Prasad", "ME1A1", "T1"],
+  "2026051022": ["2026MED1240", "MMMUT260002245", "Gyanendra Kumar Mishra", "ME1A1", "T1"],
+  "2026051023": ["2026MED1241", "MMMUT260001097", "Ramakant Gupta", "ME1A1", "T1"],
+  "2026051024": ["2026MED1242", "MMMUT260002786", "Binay Kumar Yadav", "ME1A1", "T1"],
+  "2026051025": ["2026MED1243", "MMMUT260003261", "Arvind Kishor", "ME1A1", "T1"],
+  "2026051026": ["2026MED1244", "MMMUT260003298", "Mahendra Pal Singh", "ME1A1", "T1"],
+  "2026051027": ["2026MED1245", "MMMUT260001429", "Anil Kumar Singh", "ME1A1", "T1"],
+  "2026051028": ["2026MED1246", "MMMUT260002097", "Anant Prakash Vishwakarma", "ME1A1", "T1"],
+  "2026051029": ["2026MED1247", "MMMUT260002353", "Rajesh Kumar Srivastava", "ME1A1", "T1"],
+  "2026051030": ["2026MED1248", "MMMUT260000696", "Kamal Veer Singh", "ME1A1", "T1"],
+  "2026051031": ["2026MED1249", "MMMUT260000121", "Gyanendra Prakash Shukla", "ME1A1", "T1"],
+  "2026051032": ["2026MED1250", "MMMUT260001835", "Radhe Shyam Mishra", "ME1A1", "T1"],
+  "2026051033": ["2026MED1251", "MMMUT260006804", "Basant Lal Gupta", "ME1A1", "T1"],
+  "2026051034": ["2026MED1252", "MMMUT260000526", "Rambahal Nishad", "ME1A1", "T1"],
+  "2026051035": ["2026MED1253", "MMMUT260004714", "Raj Kishor", "ME1A1", "T1"],
+  "2026051036": ["2026MED1254", "MMMUT260001164", "Ankur Sirohi", "ME1A2", "T2"],
+  "2026051037": ["2026MED1255", "MMMUT260001542", "Naresh Kumar", "ME1A2", "T2"],
+  "2026051038": ["2026MED1256", "MMMUT260002094", "Akhileshwar Singh", "ME1A2", "T2"],
+  "2026051039": ["2026MED1257", "MMMUT260000928", "Ratnakar Singh", "ME1A2", "T2"],
+  "2026051040": ["2026MED1258", "MMMUT260002973", "Dayanand Nishad", "ME1A2", "T2"],
+  "2026051041": ["2026MED1259", "MMMUT260002843", "Awdhesh Kumar", "ME1A2", "T2"],
+  "2026051042": ["2026MED1260", "MMMUT260000014", "Ramakar Prajapati", "ME1A2", "T2"],
+  "2026051043": ["2026MED1261", "MMMUT260002027", "Arun Kumar Gupta", "ME1A2", "T2"],
+  "2026051044": ["2026MED1262", "MMMUT260000139", "Brihaspati Mishra", "ME1A2", "T2"],
+  "2026051045": ["2026MED1263", "MMMUT260003641", "Yashveer Singh", "ME1A2", "T2"],
+  "2026051046": ["2026MED1264", "MMMUT260000026", "Ashok Kumar Rai", "ME1A2", "T2"],
+  "2026051047": ["2026MED1265", "MMMUT260004571", "Ganesh Prasad Jaiswal", "ME1A2", "T2"],
+  "2026051048": ["2026MED1266", "MMMUT260000205", "Satya Prakash Srivastav", "ME1A2", "T2"],
+  "2026051049": ["2026MED1267", "MMMUT260001608", "Prem Kumar Pandey", "ME1A2", "T2"],
+  "2026051050": ["2026MED1268", "MMMUT260005029", "Jiteshwar Kumar Singh", "ME1A2", "T2"],
+  "2026051051": ["2026MED1269", "MMMUT260001481", "Ashok Kumar Patel", "ME1A2", "T2"],
+  "2026051052": ["2026MED1270", "MMMUT260000602", "Shambhu Nath Thakur", "ME1A2", "T2"],
+  "2026051053": ["2026MED1271", "MMMUT260003615", "Bidhichandra Yadav", "ME1A2", "T2"],
+  "2026051054": ["2026MED1272", "MMMUT260004670", "Rajnath Mishra", "ME1A2", "T2"],
+  "2026051055": ["2026MED1273", "MMMUT260002010", "Jai Prakash Sharma", "ME1A2", "T2"],
+  "2026051056": ["2026MED1274", "MMMUT260000700", "Shashi Shekhar Mishra", "ME1A2", "T2"],
+  "2026051057": ["2026MED1275", "MMMUT260000554", "Prakash Chandra Mishra", "ME1A2", "T2"],
+  "2026051058": ["2026MED1276", "MMMUT260002861", "Rajkumar Gautam", "ME1A2", "T2"],
+  "2026051059": ["2026MED1277", "MMMUT260002976", "Vinit Kumar Mishra", "ME1A2", "T2"],
+  "2026051060": ["2026MED1278", "MMMUT260002347", "Bondhu Prasad Kanojiya", "ME1A2", "T2"],
+  "2026051061": ["2026MED1279", "MMMUT260003083", "Gorakh Prasad Gupta", "ME1A2", "T2"],
+  "2026051062": ["2026MED1280", "MMMUT260004407", "Rakesh Jain", "ME1A2", "T2"],
+  "2026051063": ["2026MED1281", "MMMUT260004682", "Ajit Ranjan", "ME1A2", "T2"],
+  "2026051064": ["2026MED1282", "MMMUT260001149", "Dinesh Narayan Tiwari", "ME1A2", "T2"],
+  "2026051065": ["2026MED1283", "MMMUT260001337", "Sanjeev Kumar", "ME1A2", "T2"],
+  "2026051066": ["2026MED1284", "MMMUT260001048", "Late Shyam Sundar Rai", "ME1A2", "T2"],
+  "2026051067": ["2026MED1285", "MMMUT260002313", "Sukhbir Maury", "ME1A2", "T2"],
+  "2026051068": ["2026MED1286", "MMMUT260002076", "Shivlal", "ME1A2", "T2"],
+  "2026051069": ["2026MED1287", "MMMUT260002650", "Rambhawan Yadav", "ME1A2", "T2"],
+  "2026051101": ["2026MED1288", "MMMUT260001458", "Kamlesh Mishra", "ME1B1", "T1"],
+  "2026051102": ["2026MED1289", "MMMUT260000915", "Purnvasi", "ME1B1", "T1"],
+  "2026051103": ["2026MED1290", "MMMUT260001962", "Munna Gupta", "ME1B1", "T1"],
+  "2026051104": ["2026MED1291", "MMMUT260000976", "Ashish Sahu", "ME1B1", "T1"],
+  "2026051105": ["2026MED1292", "MMMUT260001133", "Amarnath Prasad", "ME1B1", "T1"],
+  "2026051106": ["2026MED1293", "MMMUT260003104", "Kaushal Kumar Singh", "ME1B1", "T1"],
+  "2026051107": ["2026MED1294", "MMMUT260002525", "Indra Pal Singh", "ME1B1", "T1"],
+  "2026051108": ["2026MED1295", "MMMUT260003204", "Amrendra Singh", "ME1B1", "T1"],
+  "2026051109": ["2026MED1296", "MMMUT260003578", "Mukesh Kumar", "ME1B1", "T1"],
+  "2026051110": ["2026MED1297", "MMMUT260002917", "Vinod Kumar Bharti", "ME1B1", "T1"],
+  "2026051111": ["2026MED1298", "MMMUT260001546", "Brijmohan Verma", "ME1B1", "T1"],
+  "2026051112": ["2026MED1299", "MMMUT260002550", "Anand Gupta", "ME1B1", "T1"],
+  "2026051113": ["2026MED1300", "MMMUT260000824", "Harikrishna Paswan", "ME1B1", "T1"],
+  "2026051114": ["2026MED1301", "MMMUT260001224", "Shiv Kumar Mishra", "ME1B1", "T1"],
+  "2026051115": ["2026MED1302", "MMMUT260000687", "Brajendra Nath Upadhyay", "ME1B1", "T1"],
+  "2026051116": ["2026MED1303", "MMMUT260003231", "Anil Kumar", "ME1B1", "T1"],
+  "2026051117": ["2026MED1304", "MMMUT260002369", "Govind Singh", "ME1B1", "T1"],
+  "2026051118": ["2026MED1305", "MMMUT260000116", "Sushil Kumar Singh", "ME1B1", "T1"],
+  "2026051119": ["2026MED1306", "MMMUT260003085", "Sugreem Paswan", "ME1B1", "T1"],
+  "2026051120": ["2026MED1307", "MMMUT260004169", "Amit Kumar", "ME1B1", "T1"],
+  "2026051121": ["2026MED1308", "MMMUT260001285", "Lakshmi Narayan Tripathi", "ME1B1", "T1"],
+  "2026051122": ["2026MED1309", "MMMUT260004868", "Ghure Singh", "ME1B1", "T1"],
+  "2026051123": ["2026MED1310", "MMMUT260000451", "Vikram Kumar Gupta", "ME1B1", "T1"],
+  "2026051124": ["2026MED1311", "MMMUT260006851", "Amit Kumar Prajapati", "ME1B1", "T1"],
+  "2026051125": ["2026MED1312", "MMMUT260004973", "Chandramauli Deekshit", "ME1B1", "T1"],
+  "2026051126": ["2026MED1313", "MMMUT260001836", "Kamlesh Yadav", "ME1B1", "T1"],
+  "2026051127": ["2026MED1314", "MMMUT260000731", "Rajvind Shukla", "ME1B1", "T1"],
+  "2026051128": ["2026MED1315", "MMMUT260002242", "Shekhar Rastogi", "ME1B1", "T1"],
+  "2026051129": ["2026MED1316", "MMMUT260002553", "Anuvesh Dwivedi", "ME1B1", "T1"],
+  "2026051130": ["2026MED1317", "MMMUT260001178", "Sunil Kumar Prajapati", "ME1B1", "T1"],
+  "2026051131": ["2026MED1318", "MMMUT260004078", "Dugresh Prasad Jaiswal", "ME1B1", "T1"],
+  "2026051132": ["2026MED1319", "MMMUT260000944", "Ramaiya Kumar Mishra", "ME1B1", "T1"],
+  "2026051133": ["2026MED1320", "MMMUT260002217", "Arvindra Kumar", "ME1B1", "T1"],
+  "2026051134": ["2026MED1321", "MMMUT260001628", "Shatrohan", "ME1B1", "T1"],
+  "2026051135": ["2026MED1322", "MMMUT260004667", "Pursattam Burnwal", "ME1B1", "T1"],
+  "2026051136": ["2026MED1323", "MMMUT260000320", "Arvind Kumar Mishra", "ME1B2", "T2"],
+  "2026051137": ["2026MED1324", "MMMUT260000292", "Udayveersingh", "ME1B2", "T2"],
+  "2026051138": ["2026MED1325", "MMMUT260000845", "Ranjeet Verma", "ME1B2", "T2"],
+  "2026051139": ["2026MED1326", "MMMUT260000714", "Dhiraj Kumar Srivastava", "ME1B2", "T2"],
+  "2026051140": ["2026MED1327", "MMMUT260004748", "Lallu Singh", "ME1B2", "T2"],
+  "2026051141": ["2026MED1328", "MMMUT260001519", "Kailash Yadav", "ME1B2", "T2"],
+  "2026051142": ["2026MED1329", "MMMUT260004278", "Sateesh Kumar Yadav", "ME1B2", "T2"],
+  "2026051143": ["2026MED1330", "MMMUT260004284", "Sudhakar Tripathi", "ME1B2", "T2"],
+  "2026051144": ["2026MED1331", "MMMUT260001687", "Vinay Kumar", "ME1B2", "T2"],
+  "2026051145": ["2026MED1332", "MMMUT260000715", "Daya Shankar Jha", "ME1B2", "T2"],
+  "2026051146": ["2026MED1333", "MMMUT260006837", "Atul Kumar", "ME1B2", "T2"],
+  "2026051147": ["2026MED1334", "MMMUT260003506", "Pramod Kumar Singh", "ME1B2", "T2"],
+  "2026051148": ["2026MED1335", "MMMUT260001317", "Lal Pratap", "ME1B2", "T2"],
+  "2026051149": ["2026MED1336", "MMMUT260000540", "Sheikh Abbas", "ME1B2", "T2"],
+  "2026051150": ["2026MED1337", "MMMUT260004258", "Baliram Chaurasiya", "ME1B2", "T2"],
+  "2026051151": ["2026MED1338", "MMMUT260006735", "Dileep Rao", "ME1B2", "T2"],
+  "2026051152": ["2026MED1339", "MMMUT260000417", "Akhilesh Kumar Srivastava", "ME1B2", "T2"],
+  "2026051153": ["2026MED1340", "MMMUT260004780", "Nandkishor Kushwaha", "ME1B2", "T2"],
+  "2026051154": ["2026MED1341", "MMMUT260004700", "Vinod Kumar Gautam", "ME1B2", "T2"],
+  "2026051155": ["2026MED1342", "MMMUT260006763", "Md Subhan", "ME1B2", "T2"],
+  "2026051156": ["2026MED1343", "MMMUT260000336", "Ayodhya Prasad Chaudhary", "ME1B2", "T2"],
+  "2026051157": ["2026MED1344", "MMMUT260003672", "Vinod Upadhyay", "ME1B2", "T2"],
+  "2026051158": ["2026MED1345", "MMMUT260002452", "Dinesh Kumar Singh", "ME1B2", "T2"],
+  "2026051159": ["2026MED1346", "MMMUT260003383", "Mahendra Kumar Mishra", "ME1B2", "T2"],
+  "2026051160": ["2026MED1347", "MMMUT260000174", "Pawan Kumar", "ME1B2", "T2"],
+  "2026051161": ["2026MED1348", "MMMUT260003443", "Indrajeet Srivastav", "ME1B2", "T2"],
+  "2026051162": ["2026MED1349", "MMMUT260001031", "Anoop Kumar Tiwari", "ME1B2", "T2"],
+  "2026051163": ["2026MED1350", "MMMUT260006849", "Amitabh Bachchan Srivastav", "ME1B2", "T2"],
+  "2026051164": ["2026MED1351", "MMMUT260004935", "Virendra Kumar Gupta", "ME1B2", "T2"],
+  "2026051165": ["2026MED1352", "MMMUT260000342", "Vindhyachal Gond", "ME1B2", "T2"],
+  "2026051166": ["2026MED1353", "MMMUT260001344", "Ram Kumar", "ME1B2", "T2"],
+  "2026051167": ["2026MED1354", "MMMUT260001598", "Rakesh Kesharwani", "ME1B2", "T2"],
+  "2026051168": ["2026MED1355", "MMMUT260000259", "Gyanendra Singh", "ME1B2", "T2"],
+  "2026051169": ["2026MED1356", "MMMUT260000711", "Ramjivan Sharma", "ME1B2", "T2"],
+  "2026061001": ["2026CHD1357", "MMMUT260000459", "Ravindra Yadav", "CH1A1", "T1"],
+  "2026061002": ["2026CHD1358", "MMMUT260003606", "Rajesh Kumar Shukla", "CH1A1", "T1"],
+  "2026061003": ["2026CHD1359", "MMMUT260004474", "Arun Jaiswal", "CH1A1", "T1"],
+  "2026061004": ["2026CHD1360", "MMMUT260003416", "Birendra Chaurasiya", "CH1A1", "T1"],
+  "2026061005": ["2026CHD1361", "MMMUT260000637", "Rajendra Kumar Yadav", "CH1A1", "T1"],
+  "2026061006": ["2026CHD1362", "MMMUT260003330", "Amit Kumar Mishra", "CH1A1", "T1"],
+  "2026061007": ["2026CHD1363", "MMMUT260000335", "Hitesh Singh", "CH1A1", "T1"],
+  "2026061008": ["2026CHD1364", "MMMUT260006778", "Sitaram Dwivedi", "CH1A1", "T1"],
+  "2026061009": ["2026CHD1365", "MMMUT260001956", "Sagar Chaudhary", "CH1A1", "T1"],
+  "2026061010": ["2026CHD1366", "MMMUT260001072", "Sitaram", "CH1A1", "T1"],
+  "2026061011": ["2026CHD1367", "MMMUT260001188", "Harihar Yadav", "CH1A1", "T1"],
+  "2026061012": ["2026CHD1368", "MMMUT260001043", "Ravish Chandra Katiyar", "CH1A1", "T1"],
+  "2026061013": ["2026CHD1369", "MMMUT260003781", "Ramdas Yadav", "CH1A1", "T1"],
+  "2026061014": ["2026CHD1370", "MMMUT260002279", "Krishan Mohan Srivastava", "CH1A1", "T1"],
+  "2026061015": ["2026CHD1371", "MMMUT260004179", "Raju", "CH1A1", "T1"],
+  "2026061016": ["2026CHD1372", "MMMUT260003627", "Mitra Sen Yadav", "CH1A1", "T1"],
+  "2026061017": ["2026CHD1373", "MMMUT260006866", "Akhilesh Kumar Shukla", "CH1A1", "T1"],
+  "2026061018": ["2026CHD1374", "MMMUT260006808", "Sanjay Singh", "CH1A1", "T1"],
+  "2026061019": ["2026CHD1375", "MMMUT260000343", "Vimal Chandra Pandey", "CH1A1", "T1"],
+  "2026061020": ["2026CHD1376", "MMMUT260002490", "Praveen Kumar Bajpai", "CH1A1", "T1"],
+  "2026061021": ["2026CHD1377", "MMMUT260001167", "Ambrish Dwivedi", "CH1A1", "T1"],
+  "2026061022": ["2026CHD1378", "MMMUT260003211", "Shobhit", "CH1A1", "T1"],
+  "2026061023": ["2026CHD1379", "MMMUT260003744", "Rajpati Yadav", "CH1A1", "T1"],
+  "2026061024": ["2026CHD1380", "MMMUT260001647", "Pawan Kumar", "CH1A1", "T1"],
+  "2026061025": ["2026CHD1381", "MMMUT260000234", "Mahendra Kumar Mahato", "CH1A1", "T1"],
+  "2026061026": ["2026CHD1382", "MMMUT260000628", "Gorakhnath", "CH1A1", "T1"],
+  "2026061027": ["2026CHD1383", "MMMUT260001278", "Mukul Tripathi", "CH1A1", "T1"],
+  "2026061028": ["2026CHD1384", "MMMUT260000609", "Jitendra Saini", "CH1A1", "T1"],
+  "2026061029": ["2026CHD1385", "MMMUT260001714", "Dharmjeet Shastri", "CH1A1", "T1"],
+  "2026061030": ["2026CHD1386", "MMMUT260002318", "Vidya Prasad", "CH1A1", "T1"],
+  "2026061031": ["2026CHD1387", "MMMUT260003756", "Birendra Singh", "CH1A1", "T1"],
+  "2026061032": ["2026CHD1388", "MMMUT260000492", "Satish Chaudhari", "CH1A1", "T1"],
+  "2026061033": ["2026CHD1389", "MMMUT260003116", "Kaptan", "CH1A1", "T1"],
+  "2026061034": ["2026CHD1390", "MMMUT260000808", "Rajeev Kumar Mishra", "CH1A1", "T1"],
+  "2026061035": ["2026CHD1391", "MMMUT260006687", "Deepak Kumar", "CH1A1", "T1"],
+  "2026061036": ["2026CHD1392", "MMMUT260000634", "Bikash Srivastava", "CH1A2", "T2"],
+  "2026061037": ["2026CHD1393", "MMMUT260003301", "Parmanand Yadav", "CH1A2", "T2"],
+  "2026061038": ["2026CHD1394", "MMMUT260003942", "Shukre Alam", "CH1A2", "T2"],
+  "2026061039": ["2026CHD1395", "MMMUT260002900", "Rajnarayan Shukla", "CH1A2", "T2"],
+  "2026061040": ["2026CHD1396", "MMMUT260002084", "Rajneesh Baidyanath", "CH1A2", "T2"],
+  "2026061041": ["2026CHD1397", "MMMUT260000938", "Raju Gupta", "CH1A2", "T2"],
+  "2026061042": ["2026CHD1398", "MMMUT260001898", "Tikam Singh", "CH1A2", "T2"],
+  "2026061043": ["2026CHD1399", "MMMUT260003913", "Prem Prakash", "CH1A2", "T2"],
+  "2026061044": ["2026CHD1400", "MMMUT260006727", "Rajan Kumar Keshri", "CH1A2", "T2"],
+  "2026061045": ["2026CHD1401", "MMMUT260003741", "Arvind Kumar Singh", "CH1A2", "T2"],
+  "2026061046": ["2026CHD1402", "MMMUT260001975", "Bhupendra Kumar Tiwari", "CH1A2", "T2"],
+  "2026061047": ["2026CHD1403", "MMMUT260001923", "Ramdarash Prajapati", "CH1A2", "T2"],
+  "2026061048": ["2026CHD1404", "MMMUT260000332", "Lal Kumar", "CH1A2", "T2"],
+  "2026061049": ["2026CHD1405", "MMMUT260004126", "Vishal Srivastava", "CH1A2", "T2"],
+  "2026061050": ["2026CHD1406", "MMMUT260001663", "Manoj Kumar", "CH1A2", "T2"],
+  "2026061051": ["2026CHD1407", "MMMUT260002330", "Deepak Patel", "CH1A2", "T2"],
+  "2026061052": ["2026CHD1408", "MMMUT260003918", "Rajendra Lal", "CH1A2", "T2"],
+  "2026061053": ["2026CHD1409", "MMMUT260002770", "Rajesh Kumar Pandey", "CH1A2", "T2"],
+  "2026061054": ["2026CHD1410", "MMMUT260003974", "Vinay Kumar Pandey", "CH1A2", "T2"],
+  "2026061055": ["2026CHD1411", "MMMUT260002845", "Late Yogendra Gupta", "CH1A2", "T2"],
+  "2026061056": ["2026CHD1412", "MMMUT260000418", "Dileep Kumar Thakur", "CH1A2", "T2"],
+  "2026061057": ["2026CHD1413", "MMMUT260003681", "Narendra Singh", "CH1A2", "T2"],
+  "2026061058": ["2026CHD1414", "MMMUT260002566", "Anand Kumar Singh", "CH1A2", "T2"],
+  "2026061059": ["2026CHD1415", "MMMUT260001024", "Rahul Mishra", "CH1A2", "T2"],
+  "2026061060": ["2026CHD1416", "MMMUT260002768", "Jameel Amani", "CH1A2", "T2"],
+  "2026061061": ["2026CHD1417", "MMMUT260002758", "Dharmendra Rai", "CH1A2", "T2"],
+  "2026061062": ["2026CHD1418", "MMMUT260002272", "Anirudha Kumar Maurya", "CH1A2", "T2"],
+  "2026061063": ["2026CHD1419", "MMMUT260003194", "Suresh Kumar", "CH1A2", "T2"],
+  "2026061064": ["2026CHD1420", "MMMUT260002361", "Mohd Wasi Khan", "CH1A2", "T2"],
+  "2026061065": ["2026CHD1421", "MMMUT260000850", "Puspendra Kumar Singh", "CH1A2", "T2"],
+  "2026061066": ["2026CHD1422", "MMMUT260004663", "Sanjeev Kumar", "CH1A2", "T2"],
+  "2026061067": ["2026CHD1423", "MMMUT260000327", "Kishor Goyal", "CH1A2", "T2"],
+  "2026061068": ["2026CHD1424", "MMMUT260006610", "Ashok Chaurasia", "CH1A2", "T2"],
+  "2026061069": ["2026CHD1425", "MMMUT260001514", "Krishna Murari Mishra", "CH1A2", "T2"],
+  "2026071001": ["2026ITC1426", "MMMUT260000390", "Abhimanyu Yadav", "IT1A1", "T1"],
+  "2026071002": ["2026ITC1427", "MMMUT260004006", "Anil Kumar", "IT1A1", "T1"],
+  "2026071003": ["2026ITC1428", "MMMUT260002755", "Devendra Kumar", "IT1A1", "T1"],
+  "2026071004": ["2026ITC1429", "MMMUT260000363", "Lallan Prasad Agrahari", "IT1A1", "T1"],
+  "2026071005": ["2026ITC1430", "MMMUT260004485", "Prem Chandra", "IT1A1", "T1"],
+  "2026071006": ["2026ITC1431", "MMMUT260002766", "Ashok Kumar Bind", "IT1A1", "T1"],
+  "2026071007": ["2026ITC1432", "MMMUT260002335", "Shravan Kumar Verma", "IT1A1", "T1"],
+  "2026071008": ["2026ITC1433", "MMMUT260001016", "Sunil Pandey", "IT1A1", "T1"],
+  "2026071009": ["2026ITC1434", "MMMUT260000365", "Raghvendra Singh Yadav", "IT1A1", "T1"],
+  "2026071010": ["2026ITC1435", "MMMUT260003650", "Sachchidanand Gupta", "IT1A1", "T1"],
+  "2026071011": ["2026ITC1436", "MMMUT260001203", "Sanjeev Kumar Tiwari", "IT1A1", "T1"],
+  "2026071012": ["2026ITC1437", "MMMUT260000898", "Pradeep Sharma", "IT1A1", "T1"],
+  "2026071013": ["2026ITC1438", "MMMUT260002612", "Shamsher Khan", "IT1A1", "T1"],
+  "2026071014": ["2026ITC1439", "MMMUT260000421", "Dinesh Kumar", "IT1A1", "T1"],
+  "2026071015": ["2026ITC1440", "MMMUT260000064", "Abhay Kumar Chaudhary", "IT1A1", "T1"],
+  "2026071016": ["2026ITC1441", "MMMUT260002102", "Ashok Kumar", "IT1A1", "T1"],
+  "2026071017": ["2026ITC1442", "MMMUT260001050", "Shyam Sakal Singh", "IT1A1", "T1"],
+  "2026071018": ["2026ITC1443", "MMMUT260001385", "Ramrathi", "IT1A1", "T1"],
+  "2026071019": ["2026ITC1444", "MMMUT260001276", "Akhilesh Kumar", "IT1A1", "T1"],
+  "2026071020": ["2026ITC1445", "MMMUT260001187", "Dilip Kumar Tiwari", "IT1A1", "T1"],
+  "2026071021": ["2026ITC1446", "MMMUT260000246", "Akhil Kumar", "IT1A1", "T1"],
+  "2026071022": ["2026ITC1447", "MMMUT260002624", "Bishan Datt Bhatt", "IT1A1", "T1"],
+  "2026071023": ["2026ITC1448", "MMMUT260005040", "Sushil Sharma", "IT1A1", "T1"],
+  "2026071024": ["2026ITC1449", "MMMUT260003814", "Birendra Kumar Upadhyay", "IT1A1", "T1"],
+  "2026071025": ["2026ITC1450", "MMMUT260004665", "Sunil Kumar Dubey", "IT1A1", "T1"],
+  "2026071026": ["2026ITC1451", "MMMUT260004206", "Ram Pukar Prajapati", "IT1A1", "T1"],
+  "2026071027": ["2026ITC1452", "MMMUT260000474", "Ghanshyam Prajapati", "IT1A1", "T1"],
+  "2026071028": ["2026ITC1453", "MMMUT260001876", "Sanjay Kumar Verma", "IT1A1", "T1"],
+  "2026071029": ["2026ITC1454", "MMMUT260000467", "Sudhir Singh", "IT1A1", "T1"],
+  "2026071030": ["2026ITC1455", "MMMUT260001860", "Ashutosh Bansal", "IT1A1", "T1"],
+  "2026071031": ["2026ITC1456", "MMMUT260000865", "Vijay Sonkar", "IT1A1", "T1"],
+  "2026071032": ["2026ITC1457", "MMMUT260004543", "Ram Kumar Sharma", "IT1A1", "T1"],
+  "2026071033": ["2026ITC1458", "MMMUT260003271", "Rohit Varshney", "IT1A1", "T1"],
+  "2026071034": ["2026ITC1459", "MMMUT260001060", "Ganga Prasad", "IT1A1", "T1"],
+  "2026071035": ["2026ITC1460", "MMMUT260000117", "Ankush Sharda", "IT1A1", "T1"],
+  "2026071036": ["2026ITC1461", "MMMUT260002784", "Alok Kumar", "IT1A2", "T2"],
+  "2026071037": ["2026ITC1462", "MMMUT260001921", "Munni Lal", "IT1A2", "T2"],
+  "2026071038": ["2026ITC1463", "MMMUT260003478", "Sagir Alam", "IT1A2", "T2"],
+  "2026071039": ["2026ITC1464", "MMMUT260000886", "Praveen Kumar", "IT1A2", "T2"],
+  "2026071040": ["2026ITC1465", "MMMUT260003548", "Rafeeq Chaudhary", "IT1A2", "T2"],
+  "2026071041": ["2026ITC1466", "MMMUT260001584", "Kamlesh Kumar Barnwal", "IT1A2", "T2"],
+  "2026071042": ["2026ITC1467", "MMMUT260000187", "Ramesh Kumar Singh", "IT1A2", "T2"],
+  "2026071043": ["2026ITC1468", "MMMUT260002575", "Dharmendra Kumar Shukla", "IT1A2", "T2"],
+  "2026071044": ["2026ITC1469", "MMMUT260002015", "Amardeep Gupta", "IT1A2", "T2"],
+  "2026071045": ["2026ITC1470", "MMMUT260003178", "Vijay Kumar Singh", "IT1A2", "T2"],
+  "2026071046": ["2026ITC1471", "MMMUT260000249", "Shiv Prakash Pandey", "IT1A2", "T2"],
+  "2026071047": ["2026ITC1472", "MMMUT260001495", "Shailendra Shukla", "IT1A2", "T2"],
+  "2026071048": ["2026ITC1473", "MMMUT260003498", "Harsh Dev Arya", "IT1A2", "T2"],
+  "2026071049": ["2026ITC1474", "MMMUT260000092", "Saket", "IT1A2", "T2"],
+  "2026071050": ["2026ITC1475", "MMMUT260004406", "Vijay Kumar Chaudhary", "IT1A2", "T2"],
+  "2026071051": ["2026ITC1476", "MMMUT260001492", "Vinay Kumar Singh", "IT1A2", "T2"],
+  "2026071052": ["2026ITC1477", "MMMUT260000931", "Alok Singh", "IT1A2", "T2"],
+  "2026071053": ["2026ITC1478", "MMMUT260002444", "Brajesh Kumar", "IT1A2", "T2"],
+  "2026071054": ["2026ITC1479", "MMMUT260001140", "Anuj Kumar", "IT1A2", "T2"],
+  "2026071055": ["2026ITC1480", "MMMUT260005014", "Uday Bhan Singh", "IT1A2", "T2"],
+  "2026071056": ["2026ITC1481", "MMMUT260003472", "Vinay Kumar Modi", "IT1A2", "T2"],
+  "2026071057": ["2026ITC1482", "MMMUT260001182", "Hari Shankar Maurya", "IT1A2", "T2"],
+  "2026071058": ["2026ITC1483", "MMMUT260003868", "Dharamveer Das", "IT1A2", "T2"],
+  "2026071059": ["2026ITC1484", "MMMUT260002822", "Om Prakash Gond", "IT1A2", "T2"],
+  "2026071060": ["2026ITC1485", "MMMUT260001435", "Mrigendrabahadursingh", "IT1A2", "T2"],
+  "2026071061": ["2026ITC1486", "MMMUT260002048", "Suresh Kumar Yadav", "IT1A2", "T2"],
+  "2026071062": ["2026ITC1487", "MMMUT260002839", "Abhishek Tripathi", "IT1A2", "T2"],
+  "2026071063": ["2026ITC1488", "MMMUT260004795", "Basdev Kushwaha", "IT1A2", "T2"],
+  "2026071064": ["2026ITC1489", "MMMUT260002846", "Santram", "IT1A2", "T2"],
+  "2026071065": ["2026ITC1490", "MMMUT260000969", "Alok Kumar Sonkar", "IT1A2", "T2"],
+  "2026071066": ["2026ITC1491", "MMMUT260004768", "Shiv Prakash", "IT1A2", "T2"],
+  "2026071067": ["2026ITC1492", "MMMUT260004027", "Jai Prakash Singh", "IT1A2", "T2"],
+  "2026071068": ["2026ITC1493", "MMMUT260001807", "Anil Kumar Barnwal", "IT1A2", "T2"],
+  "2026071069": ["2026ITC1494", "MMMUT260003294", "Manish Kumar", "IT1A2", "T2"],
+  "2026071101": ["2026ITC1495", "MMMUT260004151", "Subedar Singh", "IT1B1", "T1"],
+  "2026071102": ["2026ITC1496", "MMMUT260001592", "Ashish Kumar", "IT1B1", "T1"],
+  "2026071103": ["2026ITC1497", "MMMUT260002460", "Mohd.shafeek", "IT1B1", "T1"],
+  "2026071104": ["2026ITC1498", "MMMUT260002284", "Raj Kumar", "IT1B1", "T1"],
+  "2026071105": ["2026ITC1499", "MMMUT260000610", "Raj Narayan Gupta", "IT1B1", "T1"],
+  "2026071106": ["2026ITC1500", "MMMUT260003621", "Gaya Prasad", "IT1B1", "T1"],
+  "2026071107": ["2026ITC1501", "MMMUT260000951", "Sushil Kumar", "IT1B1", "T1"],
+  "2026071108": ["2026ITC1502", "MMMUT260002161", "Ghanshyam Kandu", "IT1B1", "T1"],
+  "2026071109": ["2026ITC1503", "MMMUT260002110", "Surya Bali", "IT1B1", "T1"],
+  "2026071110": ["2026ITC1504", "MMMUT260000948", "Bimlesh Rawat", "IT1B1", "T1"],
+  "2026071111": ["2026ITC1505", "MMMUT260000370", "Rajesh Kumar Verma", "IT1B1", "T1"],
+  "2026071112": ["2026ITC1506", "MMMUT260001579", "Deep Nath Mishra", "IT1B1", "T1"],
+  "2026071113": ["2026ITC1507", "MMMUT260004291", "Sanjay Kumar", "IT1B1", "T1"],
+  "2026071114": ["2026ITC1508", "MMMUT260001217", "Om Prakash Pal", "IT1B1", "T1"],
+  "2026071115": ["2026ITC1509", "MMMUT260004150", "Prashant", "IT1B1", "T1"],
+  "2026071116": ["2026ITC1510", "MMMUT260002364", "Mr.ramesh Kumar", "IT1B1", "T1"],
+  "2026071117": ["2026ITC1511", "MMMUT260001543", "Vinod Kumar", "IT1B1", "T1"],
+  "2026071118": ["2026ITC1512", "MMMUT260002918", "Brijesh Kumar Gupta", "IT1B1", "T1"],
+  "2026071119": ["2026ITC1513", "MMMUT260005018", "Prahlad Yadav", "IT1B1", "T1"],
+  "2026071120": ["2026ITC1514", "MMMUT260002377", "Prabhat Sharma", "IT1B1", "T1"],
+  "2026071121": ["2026ITC1515", "MMMUT260001848", "Vinod Kumar Pandey", "IT1B1", "T1"],
+  "2026071122": ["2026ITC1516", "MMMUT260001299", "Niraj Kumar Tiwari", "IT1B1", "T1"],
+  "2026071123": ["2026ITC1517", "MMMUT260000356", "Ram Ajor", "IT1B1", "T1"],
+  "2026071124": ["2026ITC1518", "MMMUT260000746", "Amardev Prasad", "IT1B1", "T1"],
+  "2026071125": ["2026ITC1519", "MMMUT260004019", "Anil Kumar Pandey", "IT1B1", "T1"],
+  "2026071126": ["2026ITC1520", "MMMUT260000471", "Vivekanand Prasad", "IT1B1", "T1"],
+  "2026071127": ["2026ITC1521", "MMMUT260000934", "Ashok Kumar", "IT1B1", "T1"],
+  "2026071128": ["2026ITC1522", "MMMUT260003566", "Sachin Uppal", "IT1B1", "T1"],
+  "2026071129": ["2026ITC1523", "MMMUT260003640", "Amit Kumar", "IT1B1", "T1"],
+  "2026071130": ["2026ITC1524", "MMMUT260001902", "Sahadeo Singh", "IT1B1", "T1"],
+  "2026071131": ["2026ITC1525", "MMMUT260001070", "Vikas Kumar Singh", "IT1B1", "T1"],
+  "2026071132": ["2026ITC1526", "MMMUT260002324", "Triloki Nath Sharma", "IT1B1", "T1"],
+  "2026071133": ["2026ITC1527", "MMMUT260004688", "Brijesh Kumar", "IT1B1", "T1"],
+  "2026071134": ["2026ITC1528", "MMMUT260001019", "Deepak Saxena", "IT1B1", "T1"],
+  "2026071135": ["2026ITC1529", "MMMUT260000231", "Rakesh Kumar Upadhyay", "IT1B1", "T1"],
+  "2026071136": ["2026ITC1530", "MMMUT260003676", "Premendra Kumar Srivstava", "IT1B2", "T2"],
+  "2026071137": ["2026ITC1531", "MMMUT260002875", "Manish Kumar Singh", "IT1B2", "T2"],
+  "2026071138": ["2026ITC1532", "MMMUT260003453", "Chandraveer", "IT1B2", "T2"],
+  "2026071139": ["2026ITC1533", "MMMUT260002446", "Mohammad Sageer", "IT1B2", "T2"],
+  "2026071140": ["2026ITC1534", "MMMUT260000095", "Virendra Kanaujiya", "IT1B2", "T2"],
+  "2026071141": ["2026ITC1535", "MMMUT260001858", "Naveen Kumar Kasaudhan", "IT1B2", "T2"],
+  "2026071142": ["2026ITC1536", "MMMUT260000906", "Mahesh Kumar", "IT1B2", "T2"],
+  "2026071143": ["2026ITC1537", "MMMUT260001735", "Om Sagar Singh", "IT1B2", "T2"],
+  "2026071144": ["2026ITC1538", "MMMUT260001927", "Santosh Sahu", "IT1B2", "T2"],
+  "2026071145": ["2026ITC1539", "MMMUT260001812", "Atul Pal", "IT1B2", "T2"],
+  "2026071146": ["2026ITC1540", "MMMUT260002402", "Gyan Chandra Pandey", "IT1B2", "T2"],
+  "2026071147": ["2026ITC1541", "MMMUT260003787", "Avinash Chandra Dubey", "IT1B2", "T2"],
+  "2026071148": ["2026ITC1542", "MMMUT260001305", "Ravindra Kumar", "IT1B2", "T2"],
+  "2026071149": ["2026ITC1543", "MMMUT260002303", "Sanjeet Singh", "IT1B2", "T2"],
+  "2026071150": ["2026ITC1544", "MMMUT260003887", "Chandra Bhushan Tiwari", "IT1B2", "T2"],
+  "2026071151": ["2026ITC1545", "MMMUT260000761", "Dinesh Kumar Srivastava", "IT1B2", "T2"],
+  "2026071152": ["2026ITC1546", "MMMUT260000796", "Sourabh Tripathi", "IT1B2", "T2"],
+  "2026071153": ["2026ITC1547", "MMMUT260000813", "Santosh Kumar Singh", "IT1B2", "T2"],
+  "2026071154": ["2026ITC1548", "MMMUT260004174", "Rajesh Kumar", "IT1B2", "T2"],
+  "2026071155": ["2026ITC1549", "MMMUT260003138", "Dhananjay Lal", "IT1B2", "T2"],
+  "2026071156": ["2026ITC1550", "MMMUT260001912", "Nitya Nand Choubey", "IT1B2", "T2"],
+  "2026071157": ["2026ITC1551", "MMMUT260002058", "Abhishek Singh", "IT1B2", "T2"],
+  "2026071158": ["2026ITC1552", "MMMUT260000818", "Surya Dev Singh", "IT1B2", "T2"],
+  "2026071159": ["2026ITC1553", "MMMUT260003517", "Anuj Kumar Dharia", "IT1B2", "T2"],
+  "2026071160": ["2026ITC1554", "MMMUT260001451", "Anurag Pandey", "IT1B2", "T2"],
+  "2026071161": ["2026ITC1555", "MMMUT260003623", "Ashwani Kumar Gupta", "IT1B2", "T2"],
+  "2026071162": ["2026ITC1556", "MMMUT260000649", "Sarvesh Kumar", "IT1B2", "T2"],
+  "2026071163": ["2026ITC1557", "MMMUT260003105", "Ajay Kumar Srivastava", "IT1B2", "T2"],
+  "2026071164": ["2026ITC1558", "MMMUT260002143", "Vinod Agarwal", "IT1B2", "T2"],
+  "2026071165": ["2026ITC1559", "MMMUT260003256", "Raghunath Singh", "IT1B2", "T2"],
+  "2026071166": ["2026ITC1560", "MMMUT260003749", "Dinanath Sharma", "IT1B2", "T2"],
+  "2026071167": ["2026ITC1561", "MMMUT260001118", "Dharmpal Singh", "IT1B2", "T2"],
+  "2026071168": ["2026ITC1562", "MMMUT260002602", "Om Prakash Sharma", "IT1B2", "T2"],
+  "2026071169": ["2026ITC1563", "MMMUT260001887", "Sukhveer Singh", "IT1B2", "T2"],
 };
 
 const FEMALE_FIRST_NAMES = new Set([
-  'Aanya', 'Aarushi', 'Aastha', 'Aditi', 'Aishwarya', 'Akanksha', 'Akshita', 'Amrita', 'Anamika',
-  'Ananya', 'Anchal', 'Anjali', 'Ankita', 'Annu', 'Annya', 'Anshika', 'Anshima', 'Antra', 'Anupriya',
-  'Anuradha', 'Anushka', 'Anwita', 'Aparna', 'Aradhana', 'Aradhya', 'Arpita', 'Arya', 'Ashwika',
-  'Avani', 'Avika', 'Ayushi', 'Bhumi', 'Chahat', 'Chetna', 'Deeksha', 'Deepika', 'Diksha', 'Dimpal',
-  'Disha', 'Divya', 'Divyanka', 'Divyanshi', 'Ekta', 'Epshita', 'Gargi', 'Gauri', 'Haripriya',
-  'Harshita', 'Ira', 'Ishita', 'Janshi', 'Janvi', 'Jyoti', 'Kaira', 'Kanak', 'Kanishka', 'Kashish',
+  'Aanya', 'Aarushi', 'Aastha', 'Aditi', 'Aishwarya', 'Akanksha', 'Akshita', 'Amrita', 'Anamika', 'Ananya',
+  'Anchal', 'Anjali', 'Ankita', 'Annu', 'Annya', 'Anshika', 'Anshima', 'Antra', 'Anupriya', 'Anuradha',
+  'Anushka', 'Anwita', 'Aparna', 'Aradhana', 'Aradhya', 'Arpita', 'Arya', 'Ashwika', 'Avani', 'Avika',
+  'Ayushi', 'Bhumi', 'Chahat', 'Chetna', 'Deeksha', 'Deepika', 'Diksha', 'Dimpal', 'Disha', 'Divya',
+  'Divyanka', 'Divyanshi', 'Ekta', 'Epshita', 'Gargi', 'Gauri', 'Geetanjali', 'Haripriya', 'Harshita', 'Himanshi',
+  'Ira', 'Ishita', 'Janshi', 'Janvi', 'Jovita', 'Jyoti', 'Kaira', 'Kanak', 'Kanishka', 'Kashish',
   'Kavya', 'Khushboo', 'Kiran', 'Komal', 'Kratika', 'Ku', 'Kumari', 'Laranya', 'Laxmi', 'Madhumita',
   'Mahi', 'Manya', 'Megha', 'Misthi', 'Mukti', 'Naincy', 'Namrata', 'Nandini', 'Natasha', 'Navya',
   'Nida', 'Nidhi', 'Nirali', 'Nisha', 'Nitya', 'Palak', 'Pallavi', 'Pari', 'Payal', 'Prachi',
-  'Pragati', 'Pragya', 'Pranjali', 'Pratibha', 'Pratiksha', 'Pratima', 'Priya', 'Priyambada',
-  'Priyanka', 'Ravina', 'Rekha', 'Renu', 'Richa', 'Riddhima', 'Ridhima', 'Rishita', 'Riya', 'Saanvi',
-  'Sadaf', 'Sagarika', 'Sakshi', 'Sameeksha', 'Samriddhi', 'Samridhi', 'Sana', 'Saniya', 'Sanskriti',
-  'Satakshi', 'Saumya', 'Shabnoor', 'Shagun', 'Shalu', 'Shikha', 'Shivangi', 'Shivanshi', 'Shivika',
-  'Shraddha', 'Shreya', 'Shrishti', 'Shristi', 'Shriyanshi', 'Shruti', 'Shubhangini', 'Siddhi',
-  'Simran', 'Smriti', 'Sneha', 'Somya', 'Srashti', 'Srishti', 'Sristy', 'Subhana', 'Suhani', 'Swara',
-  'Swati', 'Swetika', 'Tanisha', 'Tanu', 'Tashu', 'Tasmiya', 'Trisha', 'Upasna', 'Uttara', 'Vaibhavi',
-  'Vaishnavi', 'Vaishno', 'Vanshika', 'Vibhavari', 'Yahvi', 'Yashi', 'Yashika',
+  'Pragati', 'Pragya', 'Pranjali', 'Pratibha', 'Pratiksha', 'Pratima', 'Pratishtha', 'Priya', 'Priyambada', 'Priyanka',
+  'Ravina', 'Rekha', 'Renu', 'Richa', 'Riddhima', 'Ridhima', 'Rishita', 'Riya', 'Saanvi', 'Sadaf',
+  'Sagarika', 'Sakshi', 'Sameeksha', 'Samriddhi', 'Samridhi', 'Sana', 'Saniya', 'Sanskriti', 'Satakshi', 'Saumya',
+  'Shabnoor', 'Shagun', 'Shalu', 'Shikha', 'Shivangi', 'Shivani', 'Shivanshi', 'Shivika', 'Shraddha', 'Shreya',
+  'Shrishti', 'Shristi', 'Shriyanshi', 'Shruti', 'Shubhangini', 'Siddhi', 'Simran', 'Smriti', 'Sneha', 'Somya',
+  'Srashti', 'Srishti', 'Sristy', 'Subhana', 'Suhani', 'Swara', 'Swati', 'Swetika', 'Tanisha', 'Tanu',
+  'Tanushree', 'Tashu', 'Tasmiya', 'Trisha', 'Upasna', 'Uttara', 'Vaibhavi', 'Vaishnavi', 'Vaishno', 'Vanshika',
+  'Vibhavari', 'Yahvi', 'Yashi', 'Yashika',
 ]);
 
 const FEMALE_ROLL_OVERRIDES = new Set(['2026031154', '2026071063']);
@@ -5639,16 +2422,28 @@ export function extractSectionFromBranch(branch: string): string {
 }
 
 export const STUDENT_DATABASE: Record<string, StudentRecord> = Object.fromEntries(
-  Object.entries(STUDENT_DATABASE_RAW).map(([roll, [fullName, branch, batch]]) => [
-    roll,
-    {
-      fullName,
-      branch,
-      section: extractSectionFromBranch(branch),
-      batch,
-      gender: inferStudentGender(roll, fullName),
-    },
-  ])
+  Object.entries(STUDENT_DATABASE_RAW).map(([roll, [fullName, branch, batch]]) => {
+    const meta = STUDENT_METADATA_RAW[roll];
+    return [
+      roll,
+      {
+        fullName,
+        branch,
+        section: extractSectionFromBranch(branch),
+        batch,
+        gender: inferStudentGender(roll, fullName),
+        ...(meta
+          ? {
+              enrollmentNumber: meta[0],
+              formNumber: meta[1],
+              fatherName: meta[2],
+              tpBatch: meta[3],
+              tutorialGroup: meta[4],
+            }
+          : {}),
+      },
+    ];
+  })
 );
 
 export function getVerifiedStudentDirectoryEntry(roll: string) {
@@ -5662,6 +2457,11 @@ export function getVerifiedStudentDirectoryEntry(roll: string) {
     section: record.section || extractSectionFromBranch(record.branch),
     batch: record.batch,
     gender: record.gender,
+    enrollmentNumber: record.enrollmentNumber,
+    formNumber: record.formNumber,
+    fatherName: record.fatherName,
+    tpBatch: record.tpBatch,
+    tutorialGroup: record.tutorialGroup,
   };
 }
 

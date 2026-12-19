@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { GraduationCap, Hash, KeyRound, Lock, ShieldCheck, UserCircle2 } from 'lucide-react';
+import { GraduationCap, Hash, KeyRound, Lock, ShieldCheck, UserCircle2, Users } from 'lucide-react';
+import { STUDENT_DATABASE } from '../data/students';
 import type { StudentProfile } from '../types/attendance';
 import { validateStudentPasswordChange } from '../utils/crLogic';
 
@@ -20,6 +21,15 @@ export function StudentProfileTab({
   onSubmitPasswordChange,
   onNotify,
 }: StudentProfileTabProps) {
+  const directoryEntry = STUDENT_DATABASE[user.username.trim().toLowerCase()];
+  const enrollmentNumber = user.enrollmentNumber || directoryEntry?.enrollmentNumber;
+  const fatherName = user.fatherName || directoryEntry?.fatherName;
+  const tpBatch = user.tpBatch || directoryEntry?.tpBatch;
+  const tutorialGroup =
+    user.tutorialGroup ||
+    directoryEntry?.tutorialGroup ||
+    (user.batch === 'P2/T2' ? 'T2' : 'T1');
+
   const passwordSectionRef = useRef<HTMLElement | null>(null);
   const currentPasswordRef = useRef<HTMLInputElement | null>(null);
 
@@ -71,6 +81,7 @@ export function StudentProfileTab({
             </h1>
             <p className="text-xs font-mono-tabular text-[var(--on-hero-muted)]">
               Roll No: {user.username}
+              {enrollmentNumber ? ` · Enrollment: ${enrollmentNumber}` : ''}
             </p>
           </div>
         </div>
@@ -114,10 +125,32 @@ export function StudentProfileTab({
             </dd>
           </div>
 
+          {enrollmentNumber && (
+            <div className="ios-well p-4 space-y-1">
+              <dt className="text-[var(--muted)] inline-flex items-center gap-1.5">
+                <Hash className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
+                <span>Enrollment Number</span>
+              </dt>
+              <dd className="text-sm font-semibold font-mono-tabular text-[var(--text)]">
+                {enrollmentNumber}
+              </dd>
+            </div>
+          )}
+
+          {fatherName && (
+            <div className="ios-well p-4 space-y-1">
+              <dt className="text-[var(--muted)] inline-flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
+                <span>Father&apos;s Name</span>
+              </dt>
+              <dd className="text-sm font-semibold text-[var(--text)]">{fatherName}</dd>
+            </div>
+          )}
+
           <div className="ios-well p-4 space-y-1 sm:col-span-2">
             <dt className="text-[var(--muted)] inline-flex items-center gap-1.5">
               <GraduationCap className="w-3.5 h-3.5 text-[var(--accent-ink)]" aria-hidden="true" />
-              <span>Academic Program &amp; Group</span>
+              <span>Academic Program &amp; Section</span>
             </dt>
             <dd className="text-sm font-semibold text-[var(--text)]">{user.branch}</dd>
           </div>
@@ -125,13 +158,15 @@ export function StudentProfileTab({
           <div className="ios-well p-4 space-y-1">
             <dt className="text-[var(--muted)]">Practical Batch</dt>
             <dd className="text-sm font-semibold font-mono-tabular text-[var(--text)]">
-              {user.batch}
+              {tpBatch ? `${tpBatch} (${user.batch})` : user.batch}
             </dd>
           </div>
 
           <div className="ios-well p-4 space-y-1">
-            <dt className="text-[var(--muted)]">Gender</dt>
-            <dd className="text-sm font-semibold capitalize text-[var(--text)]">{user.gender}</dd>
+            <dt className="text-[var(--muted)]">Tutorial Group</dt>
+            <dd className="text-sm font-semibold font-mono-tabular text-[var(--text)]">
+              {tutorialGroup}
+            </dd>
           </div>
         </dl>
       </section>

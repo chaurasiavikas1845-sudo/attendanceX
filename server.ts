@@ -49,6 +49,29 @@ import {
   validateStudentRecordInput,
   validateTimetableSlotInput,
 } from './src/utils/crLogic.ts';
+import { buildDataVerificationReport } from './src/utils/dataVerification.ts';
+
+function sanitizeOptionalField(value: unknown, maxLen = 120): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  return trimmed.slice(0, maxLen);
+}
+
+function sanitizeTutorialGroup(value: unknown): 'T1' | 'T2' | undefined {
+  if (value === 'T1' || value === 'T2') return value;
+  return undefined;
+}
+
+function extractStudentMetadataFields(student: Partial<StudentRecord>) {
+  return {
+    ...(student.enrollmentNumber ? { enrollmentNumber: student.enrollmentNumber } : {}),
+    ...(student.formNumber ? { formNumber: student.formNumber } : {}),
+    ...(student.fatherName ? { fatherName: student.fatherName } : {}),
+    ...(student.tpBatch ? { tpBatch: student.tpBatch } : {}),
+    ...(student.tutorialGroup ? { tutorialGroup: student.tutorialGroup } : {}),
+  };
+}
 
 interface StoredCRAssignment {
   position: CRPosition;
@@ -1105,14 +1128,26 @@ export function createApp(options: CreateAppOptions = {}) {
       return res.status(409).json({ error: `Roll number ${roll} already exists.` });
     }
     const section = String(req.body?.section || '').trim() || extractSectionFromBranch(branch);
-    store.deletedStudentRolls = store.deletedStudentRolls.filter((r) => r !== roll);
-    store.customStudents[roll] = {
+    const enrollmentNumber = sanitizeOptionalField(req.body?.enrollmentNumber, 40);
+    const formNumber = sanitizeOptionalField(req.body?.formNumber, 40);
+    const fatherName = sanitizeOptionalField(req.body?.fatherName, 120);
+    const tpBatch = sanitizeOptionalField(req.body?.tpBatch, 24);
+    const tutorialGroup =
+      sanitizeTutorialGroup(req.body?.tutorialGroup) || (batch === 'P2/T2' ? 'T2' : 'T1');
+    const newStudentRecord: StudentRecord = {
       fullName,
       branch,
       section,
       batch,
       gender,
+      ...(enrollmentNumber ? { enrollmentNumber } : {}),
+      ...(formNumber ? { formNumber } : {}),
+      ...(fatherName ? { fatherName } : {}),
+      ...(tpBatch ? { tpBatch } : {}),
+      ...(tutorialGroup ? { tutorialGroup } : {}),
     };
+    store.deletedStudentRolls = store.deletedStudentRolls.filter((r) => r !== roll);
+    store.customStudents[roll] = newStudentRecord;
     if (!allBranches.includes(branch)) {
       store.customBranches.push(branch);
       ensureBranchInitialized(branch);
@@ -1126,6 +1161,7 @@ export function createApp(options: CreateAppOptions = {}) {
         section,
         batch,
         gender,
+        ...extractStudentMetadataFields(newStudentRecord),
         hasPassword: false,
         active: true,
         attendedCredits: 0,
@@ -1134,6 +1170,14 @@ export function createApp(options: CreateAppOptions = {}) {
         lastSyncedAt: null,
       },
     });
+  });
+
+  app.get('/api/admin/data-verification', requireAdmin, (_req, res) => {
+    const report = buildDataVerificationReport(
+      getEffectiveStudentDatabase(),
+      SCHEDULES_BY_BRANCH_SECTION
+    );
+    return res.json({ report });
   });
 
   app.get('/api/admin/students/lookup', requireAdmin, (req, res) => {
@@ -1152,6 +1196,7 @@ export function createApp(options: CreateAppOptions = {}) {
       branch: student.branch,
       batch: student.batch,
       gender: student.gender,
+      ...extractStudentMetadataFields(student),
       matchesBranch: branch ? student.branch === branch : true,
     });
   });
@@ -1187,6 +1232,7 @@ export function createApp(options: CreateAppOptions = {}) {
         section: s.section || extractSectionFromBranch(s.branch),
         batch: s.batch,
         gender: s.gender,
+        ...extractStudentMetadataFields(s),
         hasPassword: Boolean(acct?.passwordHash),
         active: acct ? acct.active !== false : true,
         attendedCredits,
@@ -1269,13 +1315,39 @@ export function createApp(options: CreateAppOptions = {}) {
     }
     const section =
       String(req.body?.section || '').trim() || extractSectionFromBranch(validation.branch);
-    store.studentOverrides[roll] = {
+    const enrollmentNumber =
+      req.body?.enrollmentNumber !== undefined
+        ? sanitizeOptionalField(req.body.enrollmentNumber, 40)
+        : existing.enrollmentNumber;
+    const formNumber =
+      req.body?.formNumber !== undefined
+        ? sanitizeOptionalField(req.body.formNumber, 40)
+        : existing.formNumber;
+    const fatherName =
+      req.body?.fatherName !== undefined
+        ? sanitizeOptionalField(req.body.fatherName, 120)
+        : existing.fatherName;
+    const tpBatch =
+      req.body?.tpBatch !== undefined
+        ? sanitizeOptionalField(req.body.tpBatch, 24)
+        : existing.tpBatch;
+    const tutorialGroup =
+      req.body?.tutorialGroup !== undefined
+        ? sanitizeTutorialGroup(req.body.tutorialGroup) || (validation.batch === 'P2/T2' ? 'T2' : 'T1')
+        : existing.tutorialGroup || (validation.batch === 'P2/T2' ? 'T2' : 'T1');
+    const updatedRecord: Partial<StudentRecord> = {
       fullName: validation.fullName,
       branch: validation.branch,
       section,
       batch: validation.batch,
       gender: validation.gender,
+      ...(enrollmentNumber ? { enrollmentNumber } : {}),
+      ...(formNumber ? { formNumber } : {}),
+      ...(fatherName ? { fatherName } : {}),
+      ...(tpBatch ? { tpBatch } : {}),
+      ...(tutorialGroup ? { tutorialGroup } : {}),
     };
+    store.studentOverrides[roll] = updatedRecord;
     if (!allBranches.includes(validation.branch)) {
       store.customBranches.push(validation.branch);
       ensureBranchInitialized(validation.branch);
@@ -1301,6 +1373,7 @@ export function createApp(options: CreateAppOptions = {}) {
         section,
         batch: validation.batch,
         gender: validation.gender,
+        ...extractStudentMetadataFields(updatedRecord),
         hasPassword: Boolean(acct?.passwordHash),
         active: acct ? acct.active !== false : true,
         attendedCredits,
@@ -2679,6 +2752,7 @@ export function createApp(options: CreateAppOptions = {}) {
       section,
       batch: student.batch,
       gender: student.gender,
+      ...extractStudentMetadataFields(student),
       hasPassword: Boolean(acct?.passwordHash),
       active,
     });
@@ -2786,6 +2860,7 @@ export function createApp(options: CreateAppOptions = {}) {
         section,
         batch: student.batch,
         gender: student.gender,
+        ...extractStudentMetadataFields(student),
       },
     });
   });
@@ -2896,6 +2971,7 @@ export function createApp(options: CreateAppOptions = {}) {
         section,
         batch: student.batch,
         gender: student.gender,
+        ...extractStudentMetadataFields(student),
       },
     });
   });

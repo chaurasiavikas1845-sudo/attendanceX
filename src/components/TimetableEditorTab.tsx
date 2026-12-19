@@ -5,7 +5,11 @@ import {
   fetchAdminTimetable,
   upsertAdminTimetableSlot,
 } from '../services/crApi';
-import type { BatchGroup, EffectiveBranchTimetable, TimetableSlot } from '../types/attendance';
+import type {
+  EffectiveBranchTimetable,
+  PracticalBatchGroup,
+  TimetableSlot,
+} from '../types/attendance';
 
 interface TimetableEditorTabProps {
   adminToken: string;
@@ -29,7 +33,7 @@ export function TimetableEditorTab({ adminToken, branch, onNotify }: TimetableEd
   const [type, setType] = useState('LECTURE');
   const [room, setRoom] = useState('');
   const [baseCredits, setBaseCredits] = useState(1);
-  const [group, setGroup] = useState<'' | BatchGroup>('');
+  const [group, setGroup] = useState<'' | PracticalBatchGroup>('');
 
   const loadTimetable = useCallback(async () => {
     if (!branch) return;
@@ -249,12 +253,16 @@ export function TimetableEditorTab({ adminToken, branch, onNotify }: TimetableEd
               <select
                 id="tt-group"
                 value={group}
-                onChange={(e) => setGroup(e.target.value as '' | BatchGroup)}
+                onChange={(e) => setGroup(e.target.value as '' | PracticalBatchGroup)}
                 className="ios-input w-full px-2 py-2 text-xs min-h-[40px]"
               >
                 <option value="">All</option>
                 <option value="P1/T1">P1/T1</option>
                 <option value="P2/T2">P2/T2</option>
+                <option value="P1">P1</option>
+                <option value="P2">P2</option>
+                <option value="P3">P3</option>
+                <option value="P4">P4</option>
               </select>
             </div>
           </div>

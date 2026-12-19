@@ -20,9 +20,10 @@ import {
   validateTimetableSlotInput,
 } from './crLogic.ts';
 
-test('normalizeBranchList includes all 16 verified branch-section groups and three CR positions', () => {
+test('normalizeBranchList includes all 17 verified branch-section groups and three CR positions', () => {
   const branches = normalizeBranchList(STUDENT_DATABASE);
-  assert.equal(branches.length, 16);
+  assert.equal(branches.length, 17);
+  assert.ok(branches.includes('B.Tech CE • Sec-B'));
   assert.ok(branches.includes('B.Tech ME • Sec-B'));
   assert.deepEqual(CR_POSITIONS, ['MAIN_CR', 'CO_CR', 'GIRL_CR']);
   assert.equal(INITIAL_CR_PASSWORD, 'CHE1845');

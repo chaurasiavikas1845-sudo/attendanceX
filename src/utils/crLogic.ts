@@ -313,7 +313,7 @@ export function validateTimetableSlotInput(input: {
         type: string;
         zoneId: string;
         baseCredits: number;
-        group: 'P1/T1' | 'P2/T2' | null;
+        group: 'P1/T1' | 'P2/T2' | 'P1' | 'P2' | 'P3' | 'P4' | null;
         room: string;
       };
     }
@@ -326,8 +326,12 @@ export function validateTimetableSlotInput(input: {
   const room = String(input.room || '').trim();
   const baseCredits = Number(input.baseCredits ?? 1);
   const rawGroup = String(input.group || '').trim();
-  const group: 'P1/T1' | 'P2/T2' | null =
-    rawGroup === 'P1/T1' || rawGroup === 'P2/T2' ? rawGroup : null;
+  const validGroups = ['P1/T1', 'P2/T2', 'P1', 'P2', 'P3', 'P4'] as const;
+  const group: 'P1/T1' | 'P2/T2' | 'P1' | 'P2' | 'P3' | 'P4' | null = (
+    validGroups as readonly string[]
+  ).includes(rawGroup)
+    ? (rawGroup as 'P1/T1' | 'P2/T2' | 'P1' | 'P2' | 'P3' | 'P4')
+    : null;
   const rawId = String(input.id || '').trim();
   const zoneId = String(input.zoneId || (type.includes('LAB') || type.includes('PRACTICAL') ? 'PRACTICAL-LAB' : 'CLASSROOM'))
     .trim()
