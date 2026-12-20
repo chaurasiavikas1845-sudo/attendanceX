@@ -7,10 +7,10 @@ import path from 'node:path';
 import { createApp } from './server.ts';
 import { handler as netlifyApiHandler } from './netlify/functions/api.ts';
 
-async function startTestServer() {
+async function startTestServer(options?: { nowProvider?: () => Date }) {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cr-test-'));
   const dataFilePath = path.join(tmpDir, 'store.json');
-  const app = createApp({ dataFilePath });
+  const app = createApp({ dataFilePath, nowProvider: options?.nowProvider });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
@@ -656,14 +656,42 @@ test('Admin attendance monitor, student status suspension & password reset, and 
     assert.equal(latestCrLog.previousValue, 'lat=26.731, lng=83.433, radius=45m');
     assert.equal(latestCrLog.newValue, 'lat=26.732, lng=83.434, radius=80m');
 
-    // 2. Student registers & syncs attendance -> Admin sees metrics across all & filtered section without email fields
+    // 2. Student registers & attempts to spoof attendance-sync -> server ignores spoofed credits.
+    //    Official attendance credits update only via Admin-approved correction request (or GPS heartbeat).
     const stuSess = await registerStudentAccount(srv.baseUrl, '2026051104', 'MyAttPass123');
-    const syncRes = await api(srv.baseUrl, '/api/student/attendance-sync', {
+    const spoofSyncRes = await api(srv.baseUrl, '/api/student/attendance-sync', {
       method: 'POST',
       headers: { Authorization: `Bearer ${stuSess.token}` },
       body: JSON.stringify({ attendedCredits: 12, conductedCredits: 20 }),
     });
-    assert.equal(syncRes.status, 200);
+    assert.equal(spoofSyncRes.status, 200);
+    assert.equal(spoofSyncRes.body.attendedCredits, 0);
+    assert.equal(spoofSyncRes.body.conductedCredits, 0);
+
+    // Establish 12/20 (60%) via CR correction request approved by Admin
+    const crCor = await api(srv.baseUrl, '/api/cr/correction-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${crToken}` },
+      body: JSON.stringify({
+        roll: '2026051104',
+        subject: 'BSM-160',
+        dateKey: '2025-01-10',
+        requestedAttendedCredits: 12,
+        requestedConductedCredits: 20,
+        reason: 'Verified semester opening credit migration',
+      }),
+    });
+    assert.equal(crCor.status, 201);
+    const approveCrCor = await api(
+      srv.baseUrl,
+      `/api/admin/correction-requests/${encodeURIComponent(crCor.body.request.id)}`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ decision: 'approve', adminNote: 'Verified' }),
+      }
+    );
+    assert.equal(approveCrCor.status, 200);
 
     // Non-admin blocked from admin attendance monitor
     const stuMonitorDenied = await api(srv.baseUrl, '/api/admin/attendance', {
@@ -1590,3 +1618,265 @@ test('Single vote per student (409), poll resultsVisibility masking, and notice 
     await srv.close();
   }
 });
+
+test('Strict Past Attendance Lock: IST server time, GPS 60m/15m auto-mark, blocked manual edits, and Admin-only correction approval', async () => {
+  // Monday 2026-04-06 09:35:00 IST (04:05:00 UTC)
+  let mockNow = new Date('2026-04-06T04:05:00.000Z');
+  const srv = await startTestServer({ nowProvider: () => mockNow });
+
+  try {
+    // 1. /api/time returns trusted Asia/Kolkata clock across UTC midnight boundary
+    mockNow = new Date('2026-04-05T19:00:00.000Z'); // 2026-04-06 00:30:00 IST (Monday)
+    const timeRes = await api(srv.baseUrl, '/api/time');
+    assert.equal(timeRes.status, 200);
+    assert.equal(timeRes.body.timezone, 'Asia/Kolkata');
+    assert.equal(timeRes.body.dateKey, '2026-04-06');
+    assert.equal(timeRes.body.dayName, 'Monday');
+    assert.equal(timeRes.body.displayTime, '00:30:00');
+
+    // Move clock to Monday 09:35 IST (first lecture ongoing)
+    mockNow = new Date('2026-04-06T04:05:00.000Z');
+
+    const adminSetup = await api(srv.baseUrl, '/api/admin/setup', {
+      method: 'POST',
+      body: JSON.stringify({ password: 'AdminLockPass!9', confirmPassword: 'AdminLockPass!9' }),
+    });
+    assert.equal(adminSetup.status, 201);
+    const adminToken = adminSetup.body.token as string;
+
+    // Register student 2026051104 (B.Tech ME • Sec-B, P1/T1)
+    const stu = await registerStudentAccount(srv.baseUrl, '2026051104', 'StudentPass123');
+    const studentToken = stu.token;
+
+    // 2. All student manual / backdated / edit / delete endpoints are blocked (403 PAST_ATTENDANCE_LOCKED)
+    for (const [method, endpoint] of [
+      ['POST', '/api/student/attendance/manual'],
+      ['POST', '/api/student/attendance/mark'],
+      ['PUT', '/api/student/attendance/edit'],
+      ['DELETE', '/api/student/attendance/delete'],
+      ['POST', '/api/student/attendance/backdate'],
+      ['PATCH', '/api/student/attendance/2026-04-01_slot1'],
+    ] as const) {
+      const blocked = await api(srv.baseUrl, endpoint, {
+        method,
+        headers: { Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ dateKey: '2026-04-05', status: 'PRESENT' }),
+      });
+      assert.equal(blocked.status, 403, `${method} ${endpoint} should return 403`);
+      assert.equal(blocked.body.code, 'PAST_ATTENDANCE_LOCKED');
+    }
+
+    // 3. Fetch real timetable slots for B.Tech ME • Sec-B
+    const ttRes = await api(srv.baseUrl, '/api/student/timetable', {
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(ttRes.status, 200);
+    const slots = ttRes.body.timetable.slots as Array<{
+      id: string;
+      day: string;
+      start: string;
+      end: string;
+      subject: string;
+      zoneId: string;
+      group: string | null;
+      baseCredits: number;
+    }>;
+    const mondayFirst = slots.find((s) => s.day === 'Monday' && s.start === '09:30' && (!s.group || s.group === 'P1/T1' || s.group === 'P1'));
+    assert.ok(mondayFirst, 'Expected a Monday 09:30 slot for B.Tech ME • Sec-B P1/T1');
+    const tuesdaySlot = slots.find((s) => s.day === 'Tuesday' && (!s.group || s.group === 'P1/T1' || s.group === 'P1'));
+    assert.ok(tuesdaySlot, 'Expected a Tuesday slot');
+
+    // Calibrate every zone in the student's section geofence with 60m radius
+    const geoRes = await api(srv.baseUrl, '/api/student/geofence', {
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(geoRes.status, 200);
+    const zoneIds = Object.keys(geoRes.body.zones || {});
+    assert.ok(zoneIds.length > 0, 'Expected at least one section zone');
+    const zoneLat = 26.7310;
+    const zoneLng = 83.4330;
+    for (const zId of zoneIds) {
+      const zoneRes = await api(srv.baseUrl, '/api/admin/geofences/section/zone', {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          branch: stu.student.branch,
+          zoneId: zId,
+          name: `ME Zone ${zId}`,
+          lat: zoneLat,
+          lng: zoneLng,
+          radius: 60,
+        }),
+      });
+      assert.equal(zoneRes.status, 200);
+    }
+
+    // 4. Wrong day slot rejected (403 WRONG_DAY)
+    const wrongDayHb = await api(srv.baseUrl, '/api/student/attendance/gps-heartbeat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({
+        slotId: tuesdaySlot.id,
+        lat: zoneLat,
+        lng: zoneLng,
+        dateKey: '2026-04-07', // spoofed client date ignored
+        status: 'PRESENT',
+      }),
+    });
+    assert.equal(wrongDayHb.status, 403);
+    assert.equal(wrongDayHb.body.code, 'WRONG_DAY');
+
+    // 5. Outside 60m geofence -> dwell stays 0, not marked PRESENT
+    const farHb = await api(srv.baseUrl, '/api/student/attendance/gps-heartbeat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({
+        slotId: mondayFirst.id,
+        lat: zoneLat + 0.002, // ~222m away
+        lng: zoneLng,
+        dwellSeconds: 9999, // spoofed dwell ignored
+        status: 'PRESENT',
+      }),
+    });
+    assert.equal(farHb.status, 200);
+    assert.equal(farHb.body.inside, false);
+    assert.equal(farHb.body.marked, false);
+    assert.equal(farHb.body.dwellSeconds, 0);
+
+    // 6. Inside 60m geofence -> heartbeats accumulate server dwell (capped at 45s/beat) and mark PRESENT at 900s (15m)
+    let lastHb: { body: { dwellSeconds: number; marked: boolean; log?: { status: string; locked: boolean; updatedByRole: string } } } = {
+      body: { dwellSeconds: 0, marked: false },
+    };
+    const startEpoch = new Date('2026-04-06T04:05:00.000Z').getTime(); // 09:35 IST
+    for (let step = 0; step <= 25; step += 1) {
+      mockNow = new Date(startEpoch + step * 40 * 1000); // every 40 seconds
+      lastHb = await api(srv.baseUrl, '/api/student/attendance/gps-heartbeat', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ slotId: mondayFirst.id, lat: zoneLat, lng: zoneLng }),
+      });
+      if (lastHb.body.marked) break;
+    }
+    assert.equal(lastHb.body.marked, true);
+    assert.equal(lastHb.body.dwellSeconds, 900);
+    assert.equal(lastHb.body.log?.status, 'PRESENT');
+    assert.equal(lastHb.body.log?.locked, true);
+    assert.equal(lastHb.body.log?.updatedByRole, 'system_gps');
+
+    // 7. Period ended -> heartbeat rejected (403 PERIOD_ENDED)
+    mockNow = new Date('2026-04-06T05:30:00.000Z'); // 11:00 IST (after 10:20 IST end)
+    const endedHb = await api(srv.baseUrl, '/api/student/attendance/gps-heartbeat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({ slotId: mondayFirst.id, lat: zoneLat, lng: zoneLng }),
+    });
+    assert.equal(endedHb.status, 403);
+    assert.equal(endedHb.body.code, 'PERIOD_ENDED');
+
+    // 8. Student tries to spoof attendance-sync credits -> ignored
+    const spoofSync = await api(srv.baseUrl, '/api/student/attendance-sync', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({ attendedCredits: 99, conductedCredits: 100 }),
+    });
+    assert.equal(spoofSync.status, 200);
+    assert.equal(spoofSync.body.attendedCredits, mondayFirst.baseCredits);
+    assert.equal(spoofSync.body.conductedCredits, mondayFirst.baseCredits);
+
+    // 9. Student submits correction request for past date (yesterday 2026-04-05)
+    const futureReq = await api(srv.baseUrl, '/api/student/correction-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({
+        dateKey: '2026-04-09',
+        subject: mondayFirst.subject,
+        requestedStatus: 'PRESENT',
+        credits: 1,
+        reason: 'Future date should fail validation',
+      }),
+    });
+    assert.equal(futureReq.status, 400);
+
+    const corRes = await api(srv.baseUrl, '/api/student/correction-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({
+        dateKey: '2026-04-05',
+        subject: mondayFirst.subject,
+        slotId: 'past-slot-1',
+        timeRange: '09:30–10:20',
+        requestedStatus: 'PRESENT',
+        credits: 1,
+        reason: 'Faculty verified presence during GPS outage',
+      }),
+    });
+    assert.equal(corRes.status, 201);
+    const reqId = corRes.body.request.id as string;
+    assert.equal(corRes.body.request.status, 'pending');
+    assert.equal(corRes.body.request.requestedByRole, 'student');
+
+    // Duplicate pending request rejected (409)
+    const dupRes = await api(srv.baseUrl, '/api/student/correction-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${studentToken}` },
+      body: JSON.stringify({
+        dateKey: '2026-04-05',
+        subject: mondayFirst.subject,
+        slotId: 'past-slot-1',
+        timeRange: '09:30–10:20',
+        requestedStatus: 'PRESENT',
+        credits: 1,
+        reason: 'Duplicate pending submission test',
+      }),
+    });
+    assert.equal(dupRes.status, 409);
+
+    // Student cannot self-approve/edit/delete correction request (403 ADMIN_ONLY)
+    const selfApprove = await api(
+      srv.baseUrl,
+      `/api/student/correction-requests/${encodeURIComponent(reqId)}`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${studentToken}` },
+        body: JSON.stringify({ status: 'approved' }),
+      }
+    );
+    assert.equal(selfApprove.status, 403);
+    assert.equal(selfApprove.body.code, 'ADMIN_ONLY');
+
+    // 10. Admin approves -> updates original attendance record & syncs student dashboard
+    const adminApprove = await api(
+      srv.baseUrl,
+      `/api/admin/correction-requests/${encodeURIComponent(reqId)}`,
+      {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ decision: 'approve', adminNote: 'Confirmed with faculty log' }),
+      }
+    );
+    assert.equal(adminApprove.status, 200);
+    assert.equal(adminApprove.body.request.status, 'approved');
+
+    const recordsRes = await api(srv.baseUrl, '/api/student/attendance-records', {
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(recordsRes.status, 200);
+    const updatedPast = (recordsRes.body.logs as Array<{
+      dateKey: string;
+      status: string;
+      locked: boolean;
+      updatedByRole: string;
+      correctionRequestId: string;
+    }>).find((l) => l.dateKey === '2026-04-05');
+    assert.ok(updatedPast, 'Approved historical record should appear in student records');
+    assert.equal(updatedPast.status, 'PRESENT');
+    assert.equal(updatedPast.locked, true);
+    assert.equal(updatedPast.updatedByRole, 'admin');
+    assert.equal(updatedPast.correctionRequestId, reqId);
+    assert.equal(recordsRes.body.attendedCredits, mondayFirst.baseCredits + 1);
+    assert.equal(recordsRes.body.conductedCredits, mondayFirst.baseCredits + 1);
+  } finally {
+    await srv.close();
+  }
+});
+

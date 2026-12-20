@@ -8,6 +8,7 @@ import type {
   EffectiveBranchTimetable,
   GeofenceActivityLog,
   GeofenceZone,
+  GPSAttendanceHeartbeatResponse,
   NoticeAttachment,
   PasswordRecoveryRequestView,
   PollResultsVisibility,
@@ -17,6 +18,8 @@ import type {
   SectionCRSlots,
   SectionGeofenceConfig,
   SectionPollView,
+  ServerTimeResponse,
+  StudentAttendanceSyncResponse,
   StudentGender,
   StudentGeofenceStatus,
   TimetableSlot,
@@ -960,11 +963,63 @@ export function verifyStudentLocation(
   );
 }
 
+export function fetchServerTime() {
+  return requestJson<ServerTimeResponse>('/api/time');
+}
+
+export function fetchStudentAttendanceRecords(token: string) {
+  return requestJson<StudentAttendanceSyncResponse>('/api/student/attendance-records', {}, token);
+}
+
+export function sendGPSAttendanceHeartbeat(
+  token: string,
+  payload: { slotId: string; lat: number; lng: number }
+) {
+  return requestJson<GPSAttendanceHeartbeatResponse>(
+    '/api/student/attendance/gps-heartbeat',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
+export function fetchStudentCorrectionRequests(token: string) {
+  return requestJson<{ requests: AttendanceCorrectionRequest[]; serverTime: ServerTimeResponse }>(
+    '/api/student/correction-requests',
+    {},
+    token
+  );
+}
+
+export function submitStudentCorrectionRequest(
+  token: string,
+  payload: {
+    dateKey: string;
+    subject: string;
+    slotId?: string | null;
+    timeRange?: string | null;
+    requestedStatus?: 'PRESENT' | 'ABSENT';
+    credits?: number;
+    reason: string;
+  }
+) {
+  return requestJson<{ request: AttendanceCorrectionRequest; serverTime: ServerTimeResponse }>(
+    '/api/student/correction-requests',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+}
+
 export function syncStudentAttendance(
   token: string,
-  payload: { attendedCredits: number; conductedCredits: number }
+  payload: { attendedCredits?: number; conductedCredits?: number } = {}
 ) {
-  return requestJson<{ ok: boolean }>(
+  return requestJson<StudentAttendanceSyncResponse>(
     '/api/student/attendance-sync',
     {
       method: 'POST',
@@ -993,4 +1048,5 @@ export function voteStudentPoll(token: string, pollId: string, optionId: string)
     token
   );
 }
+
 

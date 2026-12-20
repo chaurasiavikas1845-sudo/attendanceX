@@ -316,11 +316,12 @@ export function CorrectionRequestsPanel(props: CorrectionRequestsPanelProps) {
           <div className="flex items-center gap-2">
             <ClipboardEdit className="w-4 h-4 text-[var(--accent-ink)]" aria-hidden="true" />
             <h3 className="font-ios-display text-lg font-bold text-[var(--text)]">
-              CR Attendance Correction Requests ({filteredRequests.length})
+              Attendance Correction Requests ({filteredRequests.length})
             </h3>
           </div>
           <p className="text-xs text-[var(--muted)]">
-            Approving a request immediately updates the student&apos;s official credit ledger.
+            Only administrators can approve historical corrections. Approval updates the original
+            attendance record and syncs the student dashboard.
           </p>
         </div>
 
@@ -370,9 +371,20 @@ export function CorrectionRequestsPanel(props: CorrectionRequestsPanelProps) {
                     </span>
                   </div>
                   <div className="text-xs font-mono-tabular text-[var(--sub)]">
-                    {req.subject} · {req.dateKey} · {req.currentAttendedCredits}/
-                    {req.currentConductedCredits} → {req.requestedAttendedCredits}/
-                    {req.requestedConductedCredits}
+                    {req.requestType === 'historical_record' ? (
+                      <>
+                        {req.subject} · {req.dateKey}
+                        {req.timeRange ? ` (${req.timeRange})` : ''} ·{' '}
+                        {req.previousStatus || 'UNMARKED'} → {req.requestedStatus || 'PRESENT'} ·{' '}
+                        {req.credits || 1} Cr
+                      </>
+                    ) : (
+                      <>
+                        {req.subject} · {req.dateKey} · {req.currentAttendedCredits}/
+                        {req.currentConductedCredits} → {req.requestedAttendedCredits}/
+                        {req.requestedConductedCredits}
+                      </>
+                    )}
                   </div>
                 </div>
                 <span

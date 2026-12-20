@@ -6,10 +6,9 @@ import { AuthScreen } from './components/AuthScreen';
 import { CRPortalPanel, type CRAuthenticatedPayload } from './components/CRPortalPanel';
 import { DashboardSummaryCard, DashboardTab } from './components/DashboardTab';
 import { HeaderBar, type AuthSessionRole } from './components/HeaderBar';
-import { HistoryTab } from './components/HistoryTab';
+import { HistoryTab, type CorrectionRequestDraft } from './components/HistoryTab';
 import { HolidaysTab } from './components/HolidaysTab';
 import { LiveEngineBanner } from './components/LiveEngineBanner';
-import { ResetModal } from './components/ResetModal';
 import { SectionTab } from './components/SectionTab';
 import {
   StudentAnnouncementsTab,
@@ -21,13 +20,16 @@ import { ToastContainer } from './components/ToastContainer';
 import { ZonesTab } from './components/ZonesTab';
 import {
   changeStudentPassword,
+  fetchServerTime,
+  fetchStudentAttendanceRecords,
   fetchStudentGeofence,
   fetchStudentSectionFeed,
   fetchStudentTimetable,
   linkStudentFirebaseAccount,
   logoutAdmin,
   logoutCR,
-  syncStudentAttendance,
+  sendGPSAttendanceHeartbeat,
+  submitStudentCorrectionRequest,
   verifyStudentLocation,
   voteStudentPoll,
 } from './services/crApi';
@@ -45,9 +47,7 @@ import { WifiOff } from 'lucide-react';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useTheme } from './hooks/useTheme';
 import type {
-  AppSettings,
-  AttendanceLog,
-  AttendanceStatus,
+  AttendanceCorrectionRequest,
   CRSessionProfile,
   EffectiveBranchTimetable,
   EffectiveNow,
@@ -58,26 +58,23 @@ import type {
   SectionPollView,
   StudentProfile,
   TabId,
-  TimetableSlot,
   ToastItem,
   UserAppState,
 } from './types/attendance';
 import {
-  EVENING_LOCK_MINUTES,
-  REQUIRED_DWELL_SECONDS,
   buildBranchZones,
   calculateStats,
   getActiveSubjects,
   getActiveTimetable,
   getEffectiveNow,
   getFreshUserState,
-  getSlotCredits,
   getSlotZoneId,
   getZoneDistanceInfo,
   isDayHoliday,
   isSlotCancelled,
   parseTimeToMinutes,
 } from './utils/attendanceLogic';
+import { setServerClockOffset } from './utils/serverTime';
 import {
   LOGIN_PAGE_TITLES,
   ROLE_HOME_TITLES,
@@ -116,12 +113,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [now, setNow] = useState<EffectiveNow>(() => getEffectiveNow());
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [resetOpen, setResetOpen] = useState(false);
   const [studentToken, setStudentToken] = useState<string | null>(null);
   const [sectionRoster, setSectionRoster] = useState<SectionCRSlots | null>(null);
   const [studentPolls, setStudentPolls] = useState<SectionPollView[]>([]);
   const [studentNotices, setStudentNotices] = useState<SectionAnnouncement[]>([]);
   const [studentTimetable, setStudentTimetable] = useState<EffectiveBranchTimetable | null>(null);
+  const [studentCorrectionRequests, setStudentCorrectionRequests] = useState<
+    AttendanceCorrectionRequest[]
+  >([]);
+  const [correctionDraft, setCorrectionDraft] = useState<CorrectionRequestDraft | null>(null);
   const [studentFeedLoading, setStudentFeedLoading] = useState(false);
   const [announcementsInitialSubTab, setAnnouncementsInitialSubTab] =
     useState<AnnouncementsSubTab>('notices');
@@ -134,8 +134,9 @@ export default function App() {
     lastCheckedAt: null,
   });
   const linkedPairRef = useRef<string | null>(null);
+  const lastHeartbeatAtRef = useRef<number>(0);
+  const heartbeatInFlightRef = useRef<boolean>(false);
 
-  const lastTickRef = useRef<number>(Date.now());
   const geofenceEffectiveEnabled = geofenceGlobalEnabled && geofenceSectionEnabled;
 
   const showToast = useCallback(
@@ -149,9 +150,27 @@ export default function App() {
     []
   );
 
-  const handleVisibilityReturn = useCallback(() => {
-    setNow(getEffectiveNow());
+  const syncTrustedClock = useCallback(async () => {
+    try {
+      const serverTime = await fetchServerTime();
+      setServerClockOffset(serverTime.epochMs);
+      setNow(getEffectiveNow(new Date(serverTime.epochMs)));
+    } catch {
+      setNow(getEffectiveNow());
+    }
   }, []);
+
+  const handleVisibilityReturn = useCallback(() => {
+    void syncTrustedClock();
+  }, [syncTrustedClock]);
+
+  useEffect(() => {
+    void syncTrustedClock();
+    const id = window.setInterval(() => {
+      void syncTrustedClock();
+    }, 60000);
+    return () => window.clearInterval(id);
+  }, [syncTrustedClock]);
 
   const navigateToPath = useCallback((nextPath: string, replace = false) => {
     const normalized = normalizePathname(nextPath);
@@ -251,13 +270,44 @@ export default function App() {
     return studentToken;
   }, [user, studentToken]);
 
+  const applyServerAttendanceSnapshot = useCallback(
+    (snapshot: {
+      serverTime?: { epochMs: number };
+      logs: UserAppState['logs'];
+      correctionRequests: AttendanceCorrectionRequest[];
+      dwellSecondsToday: Record<string, number>;
+    }) => {
+      if (snapshot.serverTime?.epochMs) {
+        setServerClockOffset(snapshot.serverTime.epochMs);
+        setNow(getEffectiveNow(new Date(snapshot.serverTime.epochMs)));
+      }
+      setStudentCorrectionRequests(snapshot.correctionRequests);
+      setAppState((prev) => {
+        const nextLocked: Record<string, boolean> = {};
+        for (const log of snapshot.logs) {
+          if (log.locked && log.uniqueKey) {
+            nextLocked[log.uniqueKey] = true;
+          }
+        }
+        return {
+          ...prev,
+          logs: snapshot.logs,
+          lockedSlotsToday: nextLocked,
+          dwellSecondsToday: snapshot.dwellSecondsToday || {},
+        };
+      });
+    },
+    []
+  );
+
   const refreshStudentGeofence = useCallback(async () => {
     if (!user || !studentToken) return;
     try {
-      const [status, feed, ttRes] = await Promise.all([
+      const [status, feed, ttRes, recordsRes] = await Promise.all([
         fetchStudentGeofence(studentToken),
         fetchStudentSectionFeed(studentToken).catch(() => null),
         fetchStudentTimetable(studentToken).catch(() => null),
+        fetchStudentAttendanceRecords(studentToken).catch(() => null),
       ]);
       setGeofenceGlobalEnabled(status.globalEnabled);
       setGeofenceSectionEnabled(status.sectionEnabled);
@@ -270,10 +320,13 @@ export default function App() {
       if (ttRes) {
         setStudentTimetable(ttRes.timetable);
       }
+      if (recordsRes) {
+        applyServerAttendanceSnapshot(recordsRes);
+      }
     } catch {
       // Keep current view if transient network error occurs
     }
-  }, [user, studentToken]);
+  }, [user, studentToken, applyServerAttendanceSnapshot]);
 
   const handleRefreshStudentFeed = useCallback(async () => {
     if (!user) return;
@@ -325,6 +378,7 @@ export default function App() {
       setStudentPolls([]);
       setStudentNotices([]);
       setStudentTimetable(null);
+      setStudentCorrectionRequests([]);
       return;
     }
     void handleRefreshStudentFeed();
@@ -341,12 +395,6 @@ export default function App() {
     let cancelled = false;
     const sync = async () => {
       if (cancelled) return;
-      const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
-      await syncStudentAttendance(studentToken, {
-        attendedCredits: stats.totalAttended,
-        conductedCredits: stats.totalConducted,
-      }).catch(() => {});
-
       if (firebaseAuthReady && firebaseUser) {
         const pairKey = `${user.username}:${firebaseUser.uid}`;
         if (linkedPairRef.current !== pairKey) {
@@ -360,6 +408,7 @@ export default function App() {
             return;
           }
         }
+        const stats = calculateStats(getActiveSubjects(user.branch), appState.logs);
         await syncStudentToFirestore(
           firebaseUser.uid,
           user,
@@ -369,238 +418,107 @@ export default function App() {
         ).catch(() => {});
       }
     };
-    sync();
+    void sync();
     return () => {
       cancelled = true;
     };
   }, [user, appState.logs, studentToken, firebaseAuthReady, firebaseUser, showToast]);
 
-  const buildLogEntry = useCallback(
-    (
-      currentUser: StudentProfile,
-      currentSettings: AppSettings,
-      currentZones: Record<string, GeofenceZone>,
-      dateKey: string,
-      displayDate: string,
-      slot: TimetableSlot,
-      status: AttendanceStatus,
-      modeLabel: string,
-      lockImmediately: boolean
-    ): AttendanceLog => {
-      const zoneId = getSlotZoneId(slot, currentUser.branch);
-      const zone = currentZones[zoneId];
-      return {
-        id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        uniqueKey: `${dateKey}_${slot.id}`,
-        dateKey,
-        dateStr: displayDate,
-        timeRange: `${slot.start}–${slot.end}`,
-        slotId: slot.id,
-        subject: slot.subject,
-        type: slot.type,
-        credits: getSlotCredits(slot, currentSettings.doubleLabCredit),
-        status,
-        locked: lockImmediately,
-        mode: modeLabel,
-        zoneName: zone ? zone.name : slot.zoneId,
-      };
-    },
-    []
-  );
-
+  // Trusted IST clock tick + server-authoritative GPS dwell heartbeat (never writes attendance locally)
   useEffect(() => {
     const runTick = () => {
-      const nowEpoch = Date.now();
-      const deltaSec = Math.min(
-        30,
-        Math.max(1, Math.round((nowEpoch - lastTickRef.current) / 1000))
-      );
-      lastTickRef.current = nowEpoch;
       const effNow = getEffectiveNow();
       setNow(effNow);
 
-      if (!user) return;
+      if (!user || !studentToken || !geofenceEffectiveEnabled) return;
+      if (isDayHoliday(appState.holidays, effNow.dateKey)) return;
+      if (liveGPS.lat === null || liveGPS.lng === null) return;
 
-      const pendingToasts: Array<{ msg: string; type: 'success' | 'danger' | 'info' }> = [];
-
-      setAppState((prev) => {
-        const holidayActive = isDayHoliday(prev.holidays, effNow.dateKey);
-        const isPast6PM = effNow.minutes >= EVENING_LOCK_MINUTES;
-        const timetable = getActiveTimetable(user.branch, user.batch);
-        const todaysClasses = timetable.filter((s) => s.day === effNow.dayName);
-
-        let nextLogs = prev.logs;
-        let nextLocked = prev.lockedSlotsToday;
-        let nextDwell = prev.dwellSecondsToday;
-        let changed = false;
-
-        const ensureMutableLogs = () => {
-          if (nextLogs === prev.logs) nextLogs = [...prev.logs];
-        };
-        const ensureMutableLocked = () => {
-          if (nextLocked === prev.lockedSlotsToday) nextLocked = { ...prev.lockedSlotsToday };
-        };
-        const ensureMutableDwell = () => {
-          if (nextDwell === prev.dwellSecondsToday) nextDwell = { ...prev.dwellSecondsToday };
-        };
-
-        if (!holidayActive && isPast6PM) {
-          todaysClasses.forEach((slot) => {
-            if (isSlotCancelled(prev.cancelledSlots, effNow.dateKey, slot.id)) return;
-            const uniqueKey = `${effNow.dateKey}_${slot.id}`;
-            const existingIdx = nextLogs.findIndex((l) => l.uniqueKey === uniqueKey);
-
-            if (existingIdx === -1 && prev.settings.autoAbsentOnMiss && !nextLocked[uniqueKey]) {
-              ensureMutableLogs();
-              ensureMutableLocked();
-              nextLogs.unshift(
-                buildLogEntry(
-                  user,
-                  prev.settings,
-                  zones,
-                  effNow.dateKey,
-                  effNow.displayDate,
-                  slot,
-                  'ABSENT',
-                  'Auto-Absent (6:00 PM Lock)',
-                  true
-                )
-              );
-              nextLocked[uniqueKey] = true;
-              changed = true;
-            } else if (existingIdx !== -1 && !nextLogs[existingIdx].locked) {
-              ensureMutableLogs();
-              nextLogs[existingIdx] = { ...nextLogs[existingIdx], locked: true };
-              changed = true;
-            }
-
-            if (!nextLocked[uniqueKey]) {
-              ensureMutableLocked();
-              nextLocked[uniqueKey] = true;
-              changed = true;
-            }
-          });
-        }
-
-        if (!holidayActive) {
-          todaysClasses.forEach((slot) => {
-            if (isSlotCancelled(prev.cancelledSlots, effNow.dateKey, slot.id)) return;
-            const endMin = parseTimeToMinutes(slot.end);
-            const uniqueKey = `${effNow.dateKey}_${slot.id}`;
-            const alreadyLogged = nextLogs.some((l) => l.uniqueKey === uniqueKey);
-
-            if (
-              !alreadyLogged &&
-              effNow.minutes >= endMin &&
-              prev.settings.autoAbsentOnMiss &&
-              !nextLocked[uniqueKey]
-            ) {
-              const distInfo = getZoneDistanceInfo(
-                getSlotZoneId(slot, user.branch),
-                zones,
-                liveGPS
-              );
-              ensureMutableLogs();
-              const lockNow = effNow.minutes >= EVENING_LOCK_MINUTES;
-              nextLogs.unshift(
-                buildLogEntry(
-                  user,
-                  prev.settings,
-                  zones,
-                  effNow.dateKey,
-                  effNow.displayDate,
-                  slot,
-                  'ABSENT',
-                  distInfo.distance !== null ? `Auto-GPS (${distInfo.distance}m)` : 'Auto-Routine',
-                  lockNow
-                )
-              );
-              if (lockNow) {
-                ensureMutableLocked();
-                nextLocked[uniqueKey] = true;
-              }
-              pendingToasts.push({
-                msg: `Marked ABSENT: ${slot.subject} (Editable until 6:00 PM)`,
-                type: 'danger',
-              });
-              changed = true;
-            }
-          });
-        }
-
-        if (!holidayActive && geofenceEffectiveEnabled) {
-          const activeSlot = todaysClasses.find((s) => {
-            const startMin = parseTimeToMinutes(s.start);
-            const endMin = parseTimeToMinutes(s.end);
-            return effNow.minutes >= startMin && effNow.minutes < endMin;
-          });
-
-          if (activeSlot && !isSlotCancelled(prev.cancelledSlots, effNow.dateKey, activeSlot.id)) {
-            const uniqueKey = `${effNow.dateKey}_${activeSlot.id}`;
-            const locked =
-              Boolean(nextLocked[uniqueKey]) || effNow.minutes >= EVENING_LOCK_MINUTES;
-            const existingLog = nextLogs.find((l) => l.uniqueKey === uniqueKey);
-            const distInfo = getZoneDistanceInfo(
-              getSlotZoneId(activeSlot, user.branch),
-              zones,
-              liveGPS
-            );
-
-            if (
-              distInfo.calibrated &&
-              distInfo.distance !== null &&
-              distInfo.inside &&
-              !locked &&
-              (!existingLog || existingLog.status !== 'PRESENT')
-            ) {
-              const updatedDwell = (nextDwell[uniqueKey] || 0) + deltaSec;
-              ensureMutableDwell();
-              nextDwell[uniqueKey] = updatedDwell;
-              changed = true;
-
-              if (updatedDwell >= REQUIRED_DWELL_SECONDS) {
-                ensureMutableLogs();
-                ensureMutableLocked();
-                nextLogs = nextLogs.filter((l) => l.uniqueKey !== uniqueKey);
-                nextLogs.unshift(
-                  buildLogEntry(
-                    user,
-                    prev.settings,
-                    zones,
-                    effNow.dateKey,
-                    effNow.displayDate,
-                    activeSlot,
-                    'PRESENT',
-                    `Auto-GPS 15m Verified (${distInfo.distance}m)`,
-                    true
-                  )
-                );
-                nextLocked[uniqueKey] = true;
-                pendingToasts.push({
-                  msg: `15-Min Verified! Auto-Marked PRESENT & Locked: ${activeSlot.subject}`,
-                  type: 'success',
-                });
-              }
-            }
-          }
-        }
-
-        if (!changed) return prev;
-        return {
-          ...prev,
-          logs: nextLogs,
-          lockedSlotsToday: nextLocked,
-          dwellSecondsToday: nextDwell,
-        };
+      const timetable = getActiveTimetable(user.branch, user.batch);
+      const activeSlot = timetable.find((s) => {
+        if (s.day !== effNow.dayName) return false;
+        const startMin = parseTimeToMinutes(s.start);
+        const endMin = parseTimeToMinutes(s.end);
+        return effNow.minutes >= startMin && effNow.minutes < endMin;
       });
+      if (!activeSlot) return;
+      if (isSlotCancelled(appState.cancelledSlots, effNow.dateKey, activeSlot.id)) return;
 
-      pendingToasts.forEach((t) => showToast(t.msg, t.type));
+      const uniqueKey = `${effNow.dateKey}_${activeSlot.id}`;
+      const alreadyPresent = appState.logs.some(
+        (l) => l.uniqueKey === uniqueKey && l.status === 'PRESENT'
+      );
+      if (alreadyPresent) return;
+
+      const distInfo = getZoneDistanceInfo(
+        getSlotZoneId(activeSlot, user.branch),
+        zones,
+        liveGPS
+      );
+      if (!distInfo.calibrated || !distInfo.inside) return;
+
+      const nowEpoch = Date.now();
+      if (heartbeatInFlightRef.current || nowEpoch - lastHeartbeatAtRef.current < 15000) {
+        return;
+      }
+
+      heartbeatInFlightRef.current = true;
+      lastHeartbeatAtRef.current = nowEpoch;
+      void sendGPSAttendanceHeartbeat(studentToken, {
+        slotId: activeSlot.id,
+        lat: liveGPS.lat,
+        lng: liveGPS.lng,
+      })
+        .then((res) => {
+          if (res.serverTime?.epochMs) {
+            setServerClockOffset(res.serverTime.epochMs);
+            setNow(getEffectiveNow(new Date(res.serverTime.epochMs)));
+          }
+          setAppState((prev) => {
+            const nextDwell = {
+              ...prev.dwellSecondsToday,
+              [uniqueKey]: res.dwellSeconds,
+            };
+            if (res.marked && res.log) {
+              const filtered = prev.logs.filter((l) => l.uniqueKey !== uniqueKey);
+              return {
+                ...prev,
+                logs: [res.log, ...filtered],
+                lockedSlotsToday: { ...prev.lockedSlotsToday, [uniqueKey]: true },
+                dwellSecondsToday: nextDwell,
+              };
+            }
+            return { ...prev, dwellSecondsToday: nextDwell };
+          });
+          if (res.marked) {
+            showToast(
+              `15-Min GPS Verified! Auto-Marked PRESENT & Locked: ${activeSlot.subject}`,
+              'success'
+            );
+          }
+        })
+        .catch(() => {
+          // Server enforces slot window & geofence strictly; retry on next heartbeat cycle
+        })
+        .finally(() => {
+          heartbeatInFlightRef.current = false;
+        });
     };
 
     runTick();
     const intervalId = window.setInterval(runTick, 1000);
     return () => window.clearInterval(intervalId);
-  }, [user, zones, liveGPS, geofenceEffectiveEnabled, buildLogEntry, showToast]);
+  }, [
+    user,
+    studentToken,
+    zones,
+    liveGPS,
+    geofenceEffectiveEnabled,
+    appState.holidays,
+    appState.cancelledSlots,
+    appState.logs,
+    showToast,
+  ]);
 
   const handleAuthenticated = useCallback(
     (profile: StudentProfile, token: string) => {
@@ -612,7 +530,13 @@ export default function App() {
       setAdminToken(null);
       setStudentToken(token);
       setUser(profile);
-      setAppState(loadUserAppState(profile.username));
+      const localPrefs = loadUserAppState(profile.username);
+      setAppState({
+        ...localPrefs,
+        logs: [],
+        lockedSlotsToday: {},
+        dwellSecondsToday: {},
+      });
       setZones(buildBranchZones({}, profile.branch));
       setActiveTab('dashboard');
       navigateToPath(getHomePathForRole('student'), true);
@@ -631,7 +555,13 @@ export default function App() {
         setActiveSessionUsername(payload.student.username);
         setStudentToken(payload.studentToken);
         setUser(payload.student);
-        setAppState(loadUserAppState(payload.student.username));
+        const localPrefs = loadUserAppState(payload.student.username);
+        setAppState({
+          ...localPrefs,
+          logs: [],
+          lockedSlotsToday: {},
+          dwellSecondsToday: {},
+        });
         setZones(buildBranchZones({}, payload.student.branch));
       }
       setActiveTab('cr');
@@ -762,53 +692,51 @@ export default function App() {
     [appState.cancelledSlots, appState.lockedSlotsToday, showToast]
   );
 
-  const handleLogSlotToday = useCallback(
-    (slotId: string, status: Extract<AttendanceStatus, 'PRESENT' | 'ABSENT'>) => {
-      if (!user) return;
-      const slot = getActiveTimetable(user.branch, user.batch).find((s) => s.id === slotId);
-      if (!slot) return;
-      const effNow = getEffectiveNow();
-      const uniqueKey = `${effNow.dateKey}_${slot.id}`;
-      if (appState.lockedSlotsToday[uniqueKey]) {
-        showToast('This class is already locked for today!', 'danger');
+  const handleRequestCorrectionForSlot = useCallback(
+    (draft: {
+      dateKey: string;
+      subject: string;
+      slotId: string;
+      timeRange: string;
+      credits: number;
+    }) => {
+      setCorrectionDraft(draft);
+      handleSelectTab('history');
+    },
+    [handleSelectTab]
+  );
+
+  const handleSubmitCorrectionRequest = useCallback(
+    async (payload: {
+      dateKey: string;
+      subject: string;
+      slotId?: string | null;
+      timeRange?: string | null;
+      requestedStatus: 'PRESENT';
+      credits: number;
+      reason: string;
+    }) => {
+      const tok = studentToken || (await ensureStudentSession());
+      if (!tok) {
+        showToast('Student session expired. Please sign in again.', 'danger');
         return;
       }
-
-      const lockNow = status === 'PRESENT' || effNow.minutes >= EVENING_LOCK_MINUTES;
-      setAppState((prev) => {
-        const nextCancelled = { ...prev.cancelledSlots };
-        delete nextCancelled[uniqueKey];
-        const filteredLogs = prev.logs.filter((l) => l.uniqueKey !== uniqueKey);
-        const entry = buildLogEntry(
-          user,
-          prev.settings,
-          zones,
-          effNow.dateKey,
-          effNow.displayDate,
-          slot,
-          status,
-          'Manual Entry',
-          lockNow
+      try {
+        const res = await submitStudentCorrectionRequest(tok, payload);
+        if (res.serverTime?.epochMs) {
+          setServerClockOffset(res.serverTime.epochMs);
+          setNow(getEffectiveNow(new Date(res.serverTime.epochMs)));
+        }
+        setStudentCorrectionRequests((prev) => [res.request, ...prev]);
+        showToast('Correction request submitted for Administrator approval.', 'success');
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Unable to submit correction request.',
+          'danger'
         );
-        const nextLocked = lockNow
-          ? { ...prev.lockedSlotsToday, [uniqueKey]: true }
-          : prev.lockedSlotsToday;
-        return {
-          ...prev,
-          cancelledSlots: nextCancelled,
-          logs: [entry, ...filteredLogs],
-          lockedSlotsToday: nextLocked,
-        };
-      });
-
-      showToast(
-        status === 'PRESENT'
-          ? `Marked PRESENT & Locked: ${slot.subject}`
-          : `Marked ABSENT: ${slot.subject} (Editable until 6:00 PM)`,
-        status === 'PRESENT' ? 'success' : 'danger'
-      );
+      }
     },
-    [user, appState.lockedSlotsToday, zones, buildLogEntry, showToast]
+    [studentToken, ensureStudentSession, showToast]
   );
 
   const handleVerifyStudentLocation = useCallback(async () => {
@@ -881,67 +809,6 @@ export default function App() {
     }
   }, [user, studentToken, ensureStudentSession, liveGPS.lat, liveGPS.lng, refreshStudentGeofence, showToast]);
 
-  const handleAddManualLog = useCallback(
-    (entry: {
-      dateStr: string;
-      subject: string;
-      credits: number;
-      status: Extract<AttendanceStatus, 'PRESENT' | 'ABSENT'>;
-    }) => {
-      const log: AttendanceLog = {
-        id: `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        uniqueKey: `MANUAL_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-        dateKey: entry.dateStr,
-        dateStr: entry.dateStr,
-        timeRange: 'Manual Entry',
-        slotId: 'MANUAL',
-        subject: entry.subject,
-        type: entry.credits === 2 ? 'Lab Session (2 Credits)' : 'Lecture / Tutorial',
-        credits: entry.credits,
-        status: entry.status,
-        locked: entry.status === 'PRESENT',
-        mode: 'Manual Entry',
-        zoneName: 'Manual',
-      };
-      setAppState((prev) => ({
-        ...prev,
-        logs: [log, ...prev.logs],
-      }));
-      showToast(`Added ${entry.status} record for ${entry.subject}`, 'success');
-    },
-    [showToast]
-  );
-
-  const handleFlipLogToPresent = useCallback(
-    (id: string) => {
-      setAppState((prev) => {
-        const target = prev.logs.find((l) => l.id === id);
-        if (!target || target.locked) return prev;
-        const nextLogs = prev.logs.map((l) =>
-          l.id === id ? { ...l, status: 'PRESENT' as const, locked: true } : l
-        );
-        const nextLocked = target.uniqueKey
-          ? { ...prev.lockedSlotsToday, [target.uniqueKey]: true }
-          : prev.lockedSlotsToday;
-        return { ...prev, logs: nextLogs, lockedSlotsToday: nextLocked };
-      });
-      showToast('Updated to PRESENT & Locked', 'success');
-    },
-    [showToast]
-  );
-
-  const handleDeleteLog = useCallback(
-    (id: string) => {
-      setAppState((prev) => {
-        const target = prev.logs.find((l) => l.id === id);
-        if (!target || target.locked) return prev;
-        return { ...prev, logs: prev.logs.filter((l) => l.id !== id) };
-      });
-      showToast('Unlocked record deleted', 'info');
-    },
-    [showToast]
-  );
-
   const handleExportJSON = useCallback(() => {
     if (!user) return;
     const { passwordHash: _omittedHash, ...safeProfile } = user;
@@ -954,42 +821,8 @@ export default function App() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    showToast('Personal JSON backup downloaded', 'success');
+    showToast('Read-only JSON backup downloaded', 'success');
   }, [user, appState, showToast]);
-
-  const handleImportJSON = useCallback(
-    (file: File) => {
-      if (!user) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const parsed = JSON.parse(String(e.target?.result || ''));
-          const importedState = parsed.state || parsed;
-          setAppState((prev) => ({
-            logs: Array.isArray(importedState.logs) ? importedState.logs : prev.logs,
-            dwellSecondsToday: importedState.dwellSecondsToday || prev.dwellSecondsToday,
-            lockedSlotsToday: importedState.lockedSlotsToday || prev.lockedSlotsToday,
-            cancelledSlots: importedState.cancelledSlots || prev.cancelledSlots,
-            holidays: importedState.holidays || prev.holidays,
-            settings: importedState.settings
-              ? { ...prev.settings, ...importedState.settings }
-              : prev.settings,
-          }));
-          showToast('Personal attendance backup restored successfully!', 'success');
-        } catch {
-          showToast('Invalid JSON backup file.', 'danger');
-        }
-      };
-      reader.readAsText(file);
-    },
-    [user, showToast]
-  );
-
-  const handleConfirmReset = useCallback(() => {
-    setAppState(getFreshUserState());
-    setResetOpen(false);
-    showToast('Your attendance logs and locks have been cleared.', 'info');
-  }, [showToast]);
 
   const activeRoleTheme =
     sessionRole === 'admin'
@@ -1092,7 +925,7 @@ export default function App() {
                       { id: 'dashboard', label: 'Today' },
                       { id: 'zones', label: 'GPS Zones' },
                       { id: 'holidays', label: 'Holidays' },
-                      { id: 'history', label: 'Logs & Backup' },
+                      { id: 'history', label: 'Logs & Corrections' },
                     ] as const
                   ).map((sub) => (
                     <button
@@ -1145,7 +978,7 @@ export default function App() {
                   appState={appState}
                   zones={zones}
                   now={now}
-                  onLogSlotToday={handleLogSlotToday}
+                  onRequestCorrectionForSlot={handleRequestCorrectionForSlot}
                   onToggleCancelSlotToday={handleToggleCancelSlotToday}
                 />
               </>
@@ -1225,12 +1058,13 @@ export default function App() {
                 user={user}
                 appState={appState}
                 now={now}
-                onAddManualLog={handleAddManualLog}
-                onFlipLogToPresent={handleFlipLogToPresent}
-                onDeleteLog={handleDeleteLog}
+                correctionRequests={studentCorrectionRequests}
+                loading={studentFeedLoading}
+                prefillDraft={correctionDraft}
+                onClearPrefillDraft={() => setCorrectionDraft(null)}
+                onRefreshRecords={() => void handleRefreshStudentFeed()}
+                onSubmitCorrectionRequest={handleSubmitCorrectionRequest}
                 onExportJSON={handleExportJSON}
-                onImportJSON={handleImportJSON}
-                onOpenResetModal={() => setResetOpen(true)}
               />
             )}
           </main>
@@ -1246,11 +1080,6 @@ export default function App() {
         </div>
       )}
 
-      <ResetModal
-        open={resetOpen}
-        onClose={() => setResetOpen(false)}
-        onConfirm={handleConfirmReset}
-      />
       <ToastContainer toasts={toasts} />
     </div>
   );

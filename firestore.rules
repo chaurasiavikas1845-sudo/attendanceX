@@ -107,6 +107,72 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function istServerNow() {
+      return request.time + duration.value(330, 'm');
+    }
+
+    function isNotFutureISTTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'recordId', 'roll', 'ownerUid', 'branchId', 'slotId', 'subject',
+          'dateKey', 'classStartAt', 'classEndAt', 'status', 'credits',
+          'locked', 'mode', 'updatedByRole', 'correctionRequestId', 'recordedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'recordId', 'roll', 'ownerUid', 'branchId', 'slotId', 'subject',
+          'dateKey', 'classStartAt', 'classEndAt', 'status', 'credits',
+          'locked', 'mode', 'updatedByRole', 'correctionRequestId', 'recordedAt'
+        ]) &&
+        isValidId(data.recordId) &&
+        data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.slotId is string && data.slotId.size() >= 1 && data.slotId.size() <= 80 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.classStartAt is timestamp &&
+        data.classEndAt is timestamp &&
+        data.classEndAt > data.classStartAt &&
+        data.status in ['PRESENT', 'ABSENT', 'CANCELLED'] &&
+        data.credits is number && data.credits >= 1 && data.credits <= 4 &&
+        data.locked is bool &&
+        data.mode in ['GPS_AUTO_VERIFIED', 'ADMIN_APPROVED_CORRECTION'] &&
+        data.updatedByRole in ['system_gps', 'admin'] &&
+        data.correctionRequestId is string && data.correctionRequestId.size() <= 128 &&
+        data.recordedAt is timestamp;
+    }
+
+    function isValidCorrectionRequest(data) {
+      return data.keys().hasAll([
+          'requestId', 'roll', 'ownerUid', 'branchId', 'subject', 'dateKey',
+          'slotId', 'requestedStatus', 'credits', 'reason', 'requestedByRole',
+          'status', 'adminNote', 'createdAt', 'resolvedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'roll', 'ownerUid', 'branchId', 'subject', 'dateKey',
+          'slotId', 'requestedStatus', 'credits', 'reason', 'requestedByRole',
+          'status', 'adminNote', 'createdAt', 'resolvedAt'
+        ]) &&
+        isValidId(data.requestId) &&
+        data.roll is string && data.roll.size() >= 4 && data.roll.size() <= 32 && data.roll.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.branchId) && data.branchId.size() >= 2 && data.branchId.size() <= 80 &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 100 &&
+        data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.slotId is string && data.slotId.size() <= 80 &&
+        data.requestedStatus in ['PRESENT', 'ABSENT'] &&
+        data.credits is number && data.credits >= 1 && data.credits <= 4 &&
+        data.reason is string && data.reason.size() >= 5 && data.reason.size() <= 400 &&
+        data.requestedByRole in ['student', 'cr'] &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.adminNote is string && data.adminNote.size() <= 300 &&
+        data.createdAt is timestamp &&
+        (data.resolvedAt == null || data.resolvedAt is timestamp);
+    }
+
     function isValidAttendanceLedger(data) {
       return data.keys().hasAll(['roll', 'ownerUid', 'branch', 'attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt']) &&
         data.keys().hasOnly(['roll', 'ownerUid', 'branch', 'attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt']) &&
@@ -303,7 +369,7 @@ service cloud.firestore {
       allow delete: if isValidId(roll) && isAdmin();
     }
 
-    // Student Attendance Ledgers
+    // Student Attendance Ledgers (Strict lock: students read own & initialize empty ledger only; Admin writes/updates)
     match /attendanceLedgers/{roll} {
       allow get: if isValidId(roll) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
       allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
@@ -312,25 +378,103 @@ service cloud.firestore {
         isValidId(roll) &&
         isValidAttendanceLedger(incoming()) &&
         incoming().roll == roll &&
-        incoming().ownerUid == request.auth.uid &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().ownerUid == request.auth.uid &&
+            incoming().attendedCredits == 0 &&
+            incoming().conductedCredits == 0 &&
+            incoming().logsCount == 0
+          )
+        );
 
+      // Students can NEVER directly mutate credits or overwrite historical totals via Firestore SDK
       allow update: if isSignedIn() &&
         isValidId(roll) &&
         isValidAttendanceLedger(incoming()) &&
         incoming().roll == existing().roll &&
         incoming().ownerUid == existing().ownerUid &&
         incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow delete: if isValidId(roll) && isAdmin();
+    }
+
+    // Per-Class Historical Attendance Records (Strict Past Attendance Lock)
+    // Students can read only their own records; ONLY trusted Admin/backend authority can create, update, or delete.
+    // Prevents any backdating, manual marking, ABSENT->PRESENT flipping, or deletion via direct Firestore requests.
+    match /attendanceRecords/{recordId} {
+      allow get: if isValidId(recordId) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(recordId) &&
+        isAdmin() &&
+        isValidAttendanceRecord(incoming()) &&
+        incoming().recordId == recordId &&
+        incoming().recordedAt == request.time &&
+        isNotFutureISTTimestamp(incoming().recordedAt) &&
+        istServerNow() is timestamp;
+
+      allow update: if isValidId(recordId) &&
+        isAdmin() &&
+        isValidAttendanceRecord(incoming()) &&
+        incoming().recordId == existing().recordId &&
+        incoming().roll == existing().roll &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().branchId == existing().branchId &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().recordedAt == request.time;
+
+      allow delete: if isValidId(recordId) && isAdmin();
+    }
+
+    // Attendance Correction Requests (Students & CRs submit pending requests only; Admin approves/rejects)
+    match /correctionRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().ownerUid == request.auth.uid) ||
+        isActiveSectionCRMemberForBranch(existing().branchId)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidCorrectionRequest(incoming()) &&
+        incoming().requestId == requestId &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().resolvedAt == null &&
+        incoming().createdAt == request.time &&
         (
-          isAdmin() ||
           (
-            existing().ownerUid == request.auth.uid &&
-            incoming().branch == existing().branch &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['attendedCredits', 'conductedCredits', 'logsCount', 'updatedAt'])
+            incoming().requestedByRole == 'student' &&
+            incoming().ownerUid == request.auth.uid &&
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            incoming().roll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.roll &&
+            incoming().branchId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.branchId
+          ) ||
+          (
+            incoming().requestedByRole == 'cr' &&
+            isActiveSectionCRMemberForBranch(incoming().branchId)
           )
         );
 
-      allow delete: if isValidId(roll) && isAdmin();
+      // Students and CRs can NEVER self-approve, modify, or delete correction requests
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidCorrectionRequest(incoming()) &&
+        incoming().requestId == existing().requestId &&
+        incoming().roll == existing().roll &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().branchId == existing().branchId &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().resolvedAt == request.time &&
+        existing().status == 'pending' &&
+        incoming().status in ['approved', 'rejected'];
+
+      allow delete: if isValidId(requestId) && isAdmin();
     }
 
     // Section CR Roster (readable by signed-in users, writable only by Admin)

@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { ClipboardEdit, Lock, MapPin } from 'lucide-react';
 import type {
   AppSettings,
-  AttendanceStatus,
   EffectiveNow,
   GeofenceZone,
   StudentProfile,
@@ -18,8 +18,8 @@ import {
   getSlotDurationMinutes,
   getSlotZoneId,
   isSlotCancelled,
-  isSlotLocked,
 } from '../utils/attendanceLogic';
+import { evaluateSlotWindow } from '../utils/serverTime';
 
 interface DashboardTabProps {
   user: StudentProfile;
@@ -29,7 +29,13 @@ interface DashboardTabProps {
   wakeLockActive: boolean;
   onToggleWakeLock: () => void;
   onUpdateSettings: (next: AppSettings) => void;
-  onLogSlotToday: (slotId: string, status: Extract<AttendanceStatus, 'PRESENT' | 'ABSENT'>) => void;
+  onRequestCorrectionForSlot: (draft: {
+    dateKey: string;
+    subject: string;
+    slotId: string;
+    timeRange: string;
+    credits: number;
+  }) => void;
   onToggleCancelSlotToday: (slotId: string) => void;
 }
 
@@ -174,8 +180,8 @@ export function DashboardSummaryCard({
 
         <label className="flex items-center justify-between gap-3 cursor-pointer">
           <div>
-            <div className="font-medium text-[var(--text)]">Auto-Mark Absent (Locks 6 PM)</div>
-            <div className="text-[11px] text-[var(--muted)]">Marks Absent if &lt;15m in zone</div>
+            <div className="font-medium text-[var(--text)]">Auto-Absent on Missed Class</div>
+            <div className="text-[11px] text-[var(--muted)]">Server-locked IST if &lt;15m in 60m zone</div>
           </div>
           <span className="relative inline-flex items-center shrink-0">
             <input
@@ -238,7 +244,7 @@ export function DashboardTab({
   appState,
   zones,
   now,
-  onLogSlotToday,
+  onRequestCorrectionForSlot,
   onToggleCancelSlotToday,
 }: Omit<
   DashboardTabProps,
@@ -351,7 +357,7 @@ export function DashboardTab({
               <span className="font-light text-[var(--muted)]">Routine</span>
             </h2>
             <p className="text-xs text-[var(--muted)] mt-0.5">
-              Present locks immediately · Absent stays editable until 6:00 PM
+              GPS auto-verifies active classes only (60m · 15m dwell, IST) · Past &amp; ended periods are locked
             </p>
           </div>
 
@@ -412,14 +418,12 @@ export function DashboardTab({
                         const zone = zones[getSlotZoneId(slot, user.branch)];
                         const credits = getSlotCredits(slot, appState.settings.doubleLabCredit);
                         const duration = formatDuration(getSlotDurationMinutes(slot));
-                        const locked =
-                          isToday &&
-                          isSlotLocked(appState.lockedSlotsToday, now.dateKey, slot.id, now.minutes);
                         const cancelled =
                           isToday && isSlotCancelled(appState.cancelledSlots, now.dateKey, slot.id);
                         const todayLog = isToday
                           ? appState.logs.find((l) => l.uniqueKey === `${now.dateKey}_${slot.id}`)
                           : undefined;
+                        const windowState = evaluateSlotWindow(slot, now);
 
                         return (
                           <div
@@ -455,6 +459,7 @@ export function DashboardTab({
                                     }`}
                                   >
                                     · {todayLog.status === 'PRESENT' ? 'Present' : 'Absent'}
+                                    {todayLog.updatedByRole === 'admin' ? ' (Admin Approved)' : ''}
                                   </span>
                                 )}
                               </div>
@@ -466,37 +471,77 @@ export function DashboardTab({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {locked ? (
-                                <span className="text-xs font-medium text-[var(--muted)]">
-                                  Locked
+                              {cancelled ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleCancelSlotToday(slot.id)}
+                                  className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium whitespace-nowrap"
+                                >
+                                  Restore
+                                </button>
+                              ) : !isToday ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--muted)]">
+                                  <Lock className="w-3 h-3" aria-hidden="true" />
+                                  <span>Scheduled ({slot.day.slice(0, 3)})</span>
                                 </span>
+                              ) : todayLog?.status === 'PRESENT' ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--safe)]">
+                                  <Lock className="w-3 h-3" aria-hidden="true" />
+                                  <span>
+                                    {todayLog.updatedByRole === 'admin'
+                                      ? 'Admin Approved'
+                                      : 'GPS Verified'}
+                                  </span>
+                                </span>
+                              ) : windowState === 'ongoing' ? (
+                                <>
+                                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-ink)]">
+                                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>Active · Auto-GPS</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleCancelSlotToday(slot.id)}
+                                    className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium whitespace-nowrap"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : windowState === 'upcoming' ? (
+                                <>
+                                  <span className="text-[11px] font-medium text-[var(--muted)]">
+                                    Upcoming (GPS at {slot.start})
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleCancelSlotToday(slot.id)}
+                                    className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium whitespace-nowrap"
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
                               ) : (
                                 <>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--muted)]">
+                                    <Lock className="w-3 h-3" aria-hidden="true" />
+                                    <span>Period Ended · Locked</span>
+                                  </span>
                                   <button
                                     type="button"
-                                    onClick={() => onLogSlotToday(slot.id, 'PRESENT')}
-                                    className="ios-btn bg-[var(--safe-bg)] text-[var(--safe)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                                    onClick={() =>
+                                      onRequestCorrectionForSlot({
+                                        dateKey: now.dateKey,
+                                        subject: slot.subject,
+                                        slotId: slot.id,
+                                        timeRange: `${slot.start}–${slot.end}`,
+                                        credits,
+                                      })
+                                    }
+                                    className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
                                   >
-                                    Mark Present
+                                    <ClipboardEdit className="w-3 h-3" aria-hidden="true" />
+                                    <span>Request Correction</span>
                                   </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => onLogSlotToday(slot.id, 'ABSENT')}
-                                    className="ios-btn bg-[var(--danger-bg)] text-[var(--danger)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
-                                  >
-                                    Mark Absent
-                                  </button>
-
-                                  {isToday && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onToggleCancelSlotToday(slot.id)}
-                                      className="ios-btn ios-btn-soft px-3 py-1.5 text-xs font-medium whitespace-nowrap"
-                                    >
-                                      {cancelled ? 'Restore' : 'Cancel'}
-                                    </button>
-                                  )}
                                 </>
                               )}
                             </div>

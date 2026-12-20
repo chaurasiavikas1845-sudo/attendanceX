@@ -9,6 +9,7 @@ import type {
   TimetableSlot,
   UserAppState,
 } from '../types/attendance';
+import { getISTTimeSnapshot, getTrustedNowDate } from './serverTime';
 
 export const REQUIRED_DWELL_SECONDS = 15 * 60;
 export const EVENING_LOCK_MINUTES = 18 * 60;
@@ -124,18 +125,15 @@ export function formatSecondsMMSS(totalSec: number): string {
   return `${m}:${s}`;
 }
 
-export function getEffectiveNow(date: Date = new Date()): EffectiveNow {
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  const baseDate = `${yyyy}-${mm}-${dd}`;
+export function getEffectiveNow(date?: Date): EffectiveNow {
+  const snap = getISTTimeSnapshot(date ?? getTrustedNowDate());
   return {
-    dateKey: baseDate,
-    displayDate: baseDate,
-    dayName: DAY_NAMES[date.getDay()],
-    minutes: date.getHours() * 60 + date.getMinutes(),
-    seconds: date.getSeconds(),
-    displayTime: date.toTimeString().slice(0, 8),
+    dateKey: snap.dateKey,
+    displayDate: snap.displayDate,
+    dayName: snap.dayName,
+    minutes: snap.minutes,
+    seconds: snap.seconds,
+    displayTime: snap.displayTime,
   };
 }
 

@@ -111,6 +111,10 @@ export interface AttendanceLog {
   locked: boolean;
   mode: string;
   zoneName: string;
+  serverRecordedAt?: string;
+  updatedByRole?: 'system_gps' | 'admin' | 'student_legacy';
+  correctionRequestId?: string | null;
+  previousStatus?: AttendanceStatus | null;
 }
 
 export interface AppSettings {
@@ -236,7 +240,7 @@ export interface PollOptionView {
   votes: number;
 }
 
-export type AnnouncementAuthorPosition = CRPosition | 'ADMIN';
+export type AnnouncementAuthorPosition = CRPosition | 'ADMIN' | 'STUDENT';
 
 export type PollResultsVisibility = 'always' | 'after_vote' | 'after_close';
 
@@ -347,11 +351,61 @@ export interface AttendanceCorrectionRequest {
   reason: string;
   requestedByRoll: string;
   requestedByName: string;
-  requestedByPosition: CRPosition;
+  requestedByPosition: CRPosition | 'STUDENT';
+  requestType?: 'credit_adjustment' | 'historical_record';
+  requestedByRole?: 'student' | 'cr';
+  slotId?: string | null;
+  timeRange?: string | null;
+  previousStatus?: AttendanceStatus | 'UNMARKED' | null;
+  requestedStatus?: 'PRESENT' | 'ABSENT' | null;
+  credits?: number;
   status: CorrectionRequestStatus;
   adminNote: string;
   createdAt: string;
   resolvedAt: string | null;
+}
+
+export interface ServerTimeResponse {
+  timezone: 'Asia/Kolkata';
+  serverIso: string;
+  epochMs: number;
+  dateKey: string;
+  displayDate: string;
+  dayName: string;
+  hours: number;
+  minutesOfHour: number;
+  minutes: number;
+  seconds: number;
+  displayTime: string;
+}
+
+export interface StudentAttendanceSyncResponse {
+  ok: boolean;
+  serverTime: ServerTimeResponse;
+  logs: AttendanceLog[];
+  attendedCredits: number;
+  conductedCredits: number;
+  lastSyncedAt: string | null;
+  correctionRequests: AttendanceCorrectionRequest[];
+  dwellSecondsToday: Record<string, number>;
+}
+
+export interface GPSAttendanceHeartbeatResponse {
+  ok: boolean;
+  marked: boolean;
+  reason?: string;
+  slotId: string;
+  dateKey: string;
+  windowState: string;
+  geofenceEnabled: boolean;
+  calibrated: boolean;
+  inside: boolean;
+  distance: number | null;
+  radius: number | null;
+  dwellSeconds: number;
+  requiredDwellSeconds: number;
+  serverTime: ServerTimeResponse;
+  log?: AttendanceLog;
 }
 
 export interface StudentRecordInput {

@@ -10,6 +10,7 @@ import { STUDENT_DATABASE, extractSectionFromBranch } from './src/data/students.
 import type {
   AnnouncementAuthorPosition,
   AttendanceCorrectionRequest,
+  AttendanceLog,
   CRAssignmentPublic,
   CRPosition,
   CRSessionProfile,
@@ -50,6 +51,14 @@ import {
   validateTimetableSlotInput,
 } from './src/utils/crLogic.ts';
 import { buildDataVerificationReport } from './src/utils/dataVerification.ts';
+import {
+  REQUIRED_GPS_DWELL_SECONDS,
+  calculateCreditsFromLogs,
+  computeUpdatedDwellSeconds,
+  evaluateSlotWindow,
+  getISTTimeSnapshot,
+  validateStudentCorrectionRequestInput,
+} from './src/utils/serverTime.ts';
 
 function sanitizeOptionalField(value: unknown, maxLen = 120): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -141,12 +150,24 @@ interface StoredPasswordRecoveryRequest {
   maxAttempts: number;
 }
 
+interface StoredGPSDwellSession {
+  roll: string;
+  slotId: string;
+  dateKey: string;
+  zoneId: string;
+  accumulatedSeconds: number;
+  lastHeartbeatEpochMs: number;
+  lastDistance: number | null;
+}
+
 interface CRStoreData {
   adminPasswordHash: string | null;
   assignments: Record<string, Record<CRPosition, StoredCRAssignment | null>>;
   polls: StoredPoll[];
   announcements: SectionAnnouncement[];
   studentAttendance: Record<string, StoredStudentAttendance>;
+  studentAttendanceLogs: Record<string, AttendanceLog[]>;
+  gpsDwellSessions: Record<string, StoredGPSDwellSession>;
   studentAccounts: Record<string, StoredStudentAccount>;
   geofenceGlobalEnabled: boolean;
   sectionGeofences: Record<string, SectionGeofenceConfig>;
@@ -362,6 +383,7 @@ function toPollView(
 
 export interface CreateAppOptions {
   dataFilePath?: string;
+  nowProvider?: () => Date;
 }
 
 function getFirebaseFunctionsBaseUrl(): string {
@@ -379,6 +401,8 @@ function getFirebaseFunctionsBaseUrl(): string {
 export function createApp(options: CreateAppOptions = {}) {
   const app = express();
   app.use(express.json({ limit: '256kb' }));
+  const getServerNow = (): Date => (options.nowProvider ? options.nowProvider() : new Date());
+  const getServerNowIST = () => getISTTimeSnapshot(getServerNow());
 
   const defaultDataDir = path.resolve(process.cwd(), '.data');
   const resolvedStorePath = path.resolve(
@@ -412,6 +436,8 @@ export function createApp(options: CreateAppOptions = {}) {
       polls: [],
       announcements: [],
       studentAttendance: {},
+      studentAttendanceLogs: {},
+      gpsDwellSessions: {},
       studentAccounts: {},
       geofenceGlobalEnabled: true,
       sectionGeofences,
@@ -463,6 +489,20 @@ export function createApp(options: CreateAppOptions = {}) {
       }
       if (parsed.studentAttendance && typeof parsed.studentAttendance === 'object') {
         base.studentAttendance = parsed.studentAttendance;
+      }
+      if (parsed.studentAttendanceLogs && typeof parsed.studentAttendanceLogs === 'object') {
+        for (const [rollKey, list] of Object.entries(parsed.studentAttendanceLogs)) {
+          if (isSafeKey(rollKey) && Array.isArray(list)) {
+            base.studentAttendanceLogs[rollKey] = list.slice(0, 5000);
+          }
+        }
+      }
+      if (parsed.gpsDwellSessions && typeof parsed.gpsDwellSessions === 'object') {
+        for (const [dk, sess] of Object.entries(parsed.gpsDwellSessions)) {
+          if (dk && sess && typeof sess === 'object') {
+            base.gpsDwellSessions[dk] = sess as StoredGPSDwellSession;
+          }
+        }
       }
       if (parsed.studentAccounts && typeof parsed.studentAccounts === 'object') {
         for (const [k, acct] of Object.entries(parsed.studentAccounts)) {
@@ -1395,6 +1435,7 @@ export function createApp(options: CreateAppOptions = {}) {
     delete store.studentOverrides[roll];
     delete store.studentAccounts[roll];
     delete store.studentAttendance[roll];
+    delete store.studentAttendanceLogs[roll];
     if (STUDENT_DATABASE[roll] && !store.deletedStudentRolls.includes(roll)) {
       store.deletedStudentRolls.push(roll);
     }
@@ -1534,6 +1575,23 @@ export function createApp(options: CreateAppOptions = {}) {
     return res.json({ requests });
   });
 
+  const recomputeAndStoreStudentCredits = (roll: string, branch: string, nowIso: string) => {
+    const logs = store.studentAttendanceLogs[roll] || [];
+    const { attendedCredits, conductedCredits } = calculateCreditsFromLogs(logs);
+    store.studentAttendance[roll] = {
+      roll,
+      branch,
+      attendedCredits,
+      conductedCredits,
+      lastSyncedAt: nowIso,
+    };
+    return { attendedCredits, conductedCredits };
+  };
+
+  app.get('/api/time', (_req, res) => {
+    return res.json(getServerNowIST());
+  });
+
   app.patch('/api/admin/correction-requests/:id', requireAdmin, (req, res) => {
     const item = store.correctionRequests.find((r) => r.id === req.params.id);
     if (!item) {
@@ -1547,23 +1605,82 @@ export function createApp(options: CreateAppOptions = {}) {
     if (decision !== 'approve' && decision !== 'reject') {
       return res.status(400).json({ error: 'Decision must be either approve or reject.' });
     }
-    const nowIso = new Date().toISOString();
+    const nowIST = getServerNowIST();
+    const nowIso = nowIST.serverIso;
     item.adminNote = adminNote;
     item.resolvedAt = nowIso;
     if (decision === 'approve') {
       item.status = 'approved';
-      store.studentAttendance[item.roll] = {
-        roll: item.roll,
-        branch: item.branch,
-        attendedCredits: item.requestedAttendedCredits,
-        conductedCredits: item.requestedConductedCredits,
-        lastSyncedAt: nowIso,
-      };
+      if (item.requestType === 'historical_record') {
+        const currentLogs = store.studentAttendanceLogs[item.roll] || [];
+        const nextStatus = item.requestedStatus === 'ABSENT' ? 'ABSENT' : 'PRESENT';
+        const targetSlotId = item.slotId || `CORR_${item.subject.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 32)}`;
+        const targetUniqueKey = `${item.dateKey}_${targetSlotId}`;
+        const existingIdx = currentLogs.findIndex(
+          (l) =>
+            l.uniqueKey === targetUniqueKey ||
+            (item.slotId && l.dateKey === item.dateKey && l.slotId === item.slotId) ||
+            (!item.slotId && l.dateKey === item.dateKey && l.subject === item.subject)
+        );
+        if (existingIdx !== -1) {
+          const prevLog = currentLogs[existingIdx];
+          currentLogs[existingIdx] = {
+            ...prevLog,
+            previousStatus: prevLog.status,
+            status: nextStatus,
+            locked: true,
+            mode: 'Admin Approved Correction',
+            serverRecordedAt: nowIso,
+            updatedByRole: 'admin',
+            correctionRequestId: item.id,
+          };
+        } else {
+          const credits =
+            Number.isFinite(Number(item.credits)) && Number(item.credits) > 0
+              ? Math.round(Number(item.credits))
+              : 1;
+          currentLogs.unshift({
+            id: `LOG-ADMIN-${crypto.randomUUID()}`,
+            uniqueKey: targetUniqueKey,
+            dateKey: item.dateKey,
+            dateStr: item.dateKey,
+            timeRange: item.timeRange || 'Admin Approved',
+            slotId: targetSlotId,
+            subject: item.subject,
+            type: credits === 2 ? 'Lab Session (2 Credits)' : 'Lecture / Tutorial',
+            credits,
+            status: nextStatus,
+            previousStatus: null,
+            locked: true,
+            mode: 'Admin Approved Correction',
+            zoneName: 'Admin Verified',
+            serverRecordedAt: nowIso,
+            updatedByRole: 'admin',
+            correctionRequestId: item.id,
+          });
+        }
+        store.studentAttendanceLogs[item.roll] = currentLogs;
+        const totals = recomputeAndStoreStudentCredits(item.roll, item.branch, nowIso);
+        item.requestedAttendedCredits = totals.attendedCredits;
+        item.requestedConductedCredits = totals.conductedCredits;
+      } else {
+        store.studentAttendance[item.roll] = {
+          roll: item.roll,
+          branch: item.branch,
+          attendedCredits: item.requestedAttendedCredits,
+          conductedCredits: item.requestedConductedCredits,
+          lastSyncedAt: nowIso,
+        };
+      }
     } else {
       item.status = 'rejected';
     }
     saveStore();
-    return res.json({ request: item });
+    return res.json({
+      request: item,
+      serverTime: nowIST,
+      attendance: store.studentAttendance[item.roll] || null,
+    });
   });
 
   app.put('/api/admin/cr/assign', requireAdmin, (req, res) => {
@@ -2213,6 +2330,12 @@ export function createApp(options: CreateAppOptions = {}) {
           error: 'CR can submit correction requests only for students in their assigned section.',
         });
       }
+      const nowIST = getServerNowIST();
+      if (validation.dateKey > nowIST.dateKey) {
+        return res.status(400).json({
+          error: 'Correction requests cannot be submitted for a future date.',
+        });
+      }
       const currentAtt = store.studentAttendance[validation.roll];
       const item: AttendanceCorrectionRequest = {
         id: `COR-${crypto.randomUUID()}`,
@@ -2229,9 +2352,11 @@ export function createApp(options: CreateAppOptions = {}) {
         requestedByRoll: cr.roll,
         requestedByName: cr.fullName,
         requestedByPosition: cr.position,
+        requestType: 'credit_adjustment',
+        requestedByRole: 'cr',
         status: 'pending',
         adminNote: '',
-        createdAt: new Date().toISOString(),
+        createdAt: nowIST.serverIso,
         resolvedAt: null,
       };
       store.correctionRequests.unshift(item);
@@ -3246,19 +3371,445 @@ export function createApp(options: CreateAppOptions = {}) {
     });
   });
 
-  app.post('/api/student/attendance-sync', requireStudentSession, (req: AuthenticatedRequest, res) => {
+  app.get('/api/student/attendance-records', requireStudentSession, (req: AuthenticatedRequest, res) => {
     const session = req.session as StudentSession;
-    const attendedCredits = Math.max(0, Number(req.body?.attendedCredits) || 0);
-    const conductedCredits = Math.max(attendedCredits, Number(req.body?.conductedCredits) || 0);
-    store.studentAttendance[session.roll] = {
-      roll: session.roll,
-      branch: session.branch,
+    const nowIST = getServerNowIST();
+    const logs = (store.studentAttendanceLogs[session.roll] || [])
+      .slice()
+      .sort((a, b) => {
+        const cmpDate = b.dateKey.localeCompare(a.dateKey);
+        if (cmpDate !== 0) return cmpDate;
+        return String(b.serverRecordedAt || '').localeCompare(String(a.serverRecordedAt || ''));
+      });
+    const computed = calculateCreditsFromLogs(logs);
+    const saved = store.studentAttendance[session.roll];
+    const attendedCredits = logs.length > 0 ? computed.attendedCredits : saved?.attendedCredits ?? 0;
+    const conductedCredits = logs.length > 0 ? computed.conductedCredits : saved?.conductedCredits ?? 0;
+    const correctionRequests = store.correctionRequests
+      .filter((r) => r.roll === session.roll)
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    const dwellSecondsToday: Record<string, number> = {};
+    const prefix = `${session.roll}::${nowIST.dateKey}::`;
+    for (const [key, dwellSess] of Object.entries(store.gpsDwellSessions)) {
+      if (key.startsWith(prefix)) {
+        dwellSecondsToday[`${nowIST.dateKey}_${dwellSess.slotId}`] = dwellSess.accumulatedSeconds;
+      }
+    }
+
+    return res.json({
+      ok: true,
+      serverTime: nowIST,
+      logs,
       attendedCredits,
       conductedCredits,
-      lastSyncedAt: new Date().toISOString(),
+      lastSyncedAt: saved?.lastSyncedAt || null,
+      correctionRequests,
+      dwellSecondsToday,
+    });
+  });
+
+  app.post('/api/student/attendance/gps-heartbeat', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const nowIST = getServerNowIST();
+    const slotId = String(req.body?.slotId || '').trim();
+    const lat = Number(req.body?.lat);
+    const lng = Number(req.body?.lng);
+
+    if (!slotId || !isSafeKey(slotId)) {
+      return res.status(400).json({ error: 'Valid scheduled class slotId is required.' });
+    }
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return res.status(400).json({ error: 'Valid live GPS coordinates are required.' });
+    }
+
+    // Strict server-side check: ignore ANY client-supplied date, status, timestamp, or dwell duration.
+    const student = getEffectiveStudentRecord(session.roll);
+    if (!student) {
+      return res.status(404).json({ error: 'Student profile not found.' });
+    }
+    const timetable = getEffectiveBranchTimetable(session.branch);
+    const slot = timetable.slots.find((s) => s.id === slotId);
+    if (!slot) {
+      return res.status(403).json({
+        error: 'Class slot does not belong to your assigned branch and section timetable.',
+        code: 'INVALID_SLOT',
+      });
+    }
+    if (
+      slot.group &&
+      slot.group !== student.batch &&
+      (!student.tpBatch || slot.group !== student.tpBatch)
+    ) {
+      return res.status(403).json({
+        error: 'This practical/tutorial slot is assigned to a different batch.',
+        code: 'WRONG_BATCH',
+      });
+    }
+
+    // Strict server-side Asia/Kolkata schedule window enforcement
+    const windowState = evaluateSlotWindow(slot, nowIST);
+    if (windowState === 'wrong_day' || windowState === 'past_date' || windowState === 'future_date') {
+      return res.status(403).json({
+        error: 'Attendance can only be verified automatically for today’s scheduled class (Asia/Kolkata server time).',
+        code: 'WRONG_DAY',
+        windowState,
+        serverTime: nowIST,
+      });
+    }
+    if (windowState === 'ended') {
+      return res.status(403).json({
+        error: 'This class period has already ended. Manual marking is locked; submit a correction request for admin review.',
+        code: 'PERIOD_ENDED',
+        windowState,
+        serverTime: nowIST,
+      });
+    }
+    if (windowState === 'upcoming') {
+      return res.status(403).json({
+        error: 'This class period has not started yet.',
+        code: 'PERIOD_NOT_STARTED',
+        windowState,
+        serverTime: nowIST,
+      });
+    }
+
+    const uniqueKey = `${nowIST.dateKey}_${slot.id}`;
+    const existingLogs = store.studentAttendanceLogs[session.roll] || [];
+    const existingTodayLog = existingLogs.find((l) => l.uniqueKey === uniqueKey);
+    if (existingTodayLog && existingTodayLog.status === 'PRESENT' && existingTodayLog.locked) {
+      return res.json({
+        ok: true,
+        marked: true,
+        reason: 'ALREADY_MARKED',
+        slotId: slot.id,
+        dateKey: nowIST.dateKey,
+        windowState,
+        geofenceEnabled: true,
+        calibrated: true,
+        inside: true,
+        distance: null,
+        radius: DEFAULT_GEOFENCE_RADIUS,
+        dwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+        requiredDwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+        serverTime: nowIST,
+        log: existingTodayLog,
+      });
+    }
+
+    const cfg = getSectionGeofence(session.branch);
+    const effectiveEnabled = store.geofenceGlobalEnabled && cfg.enabled;
+    const zoneId = getSlotZoneId(slot, session.branch);
+    const zone = cfg.zones[zoneId];
+
+    if (!effectiveEnabled) {
+      return res.json({
+        ok: true,
+        marked: false,
+        reason: 'GEOFENCE_PAUSED',
+        slotId: slot.id,
+        dateKey: nowIST.dateKey,
+        windowState,
+        geofenceEnabled: false,
+        calibrated: Boolean(zone && zone.lat !== null && zone.lng !== null),
+        inside: false,
+        distance: null,
+        radius: zone ? zone.radius : DEFAULT_GEOFENCE_RADIUS,
+        dwellSeconds: 0,
+        requiredDwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+        serverTime: nowIST,
+      });
+    }
+
+    if (!zone || zone.lat === null || zone.lng === null) {
+      return res.json({
+        ok: true,
+        marked: false,
+        reason: 'ZONE_UNCALIBRATED',
+        slotId: slot.id,
+        dateKey: nowIST.dateKey,
+        windowState,
+        geofenceEnabled: true,
+        calibrated: false,
+        inside: false,
+        distance: null,
+        radius: zone ? zone.radius : DEFAULT_GEOFENCE_RADIUS,
+        dwellSeconds: 0,
+        requiredDwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+        serverTime: nowIST,
+      });
+    }
+
+    const distance = haversineMeters(lat, lng, zone.lat, zone.lng);
+    const radius = zone.radius || DEFAULT_GEOFENCE_RADIUS;
+    const inside = distance <= radius;
+    const dwellKey = `${session.roll}::${nowIST.dateKey}::${slot.id}`;
+    const prevDwell = store.gpsDwellSessions[dwellKey];
+
+    if (!inside) {
+      return res.json({
+        ok: true,
+        marked: false,
+        reason: 'OUTSIDE_GEOFENCE',
+        slotId: slot.id,
+        dateKey: nowIST.dateKey,
+        windowState,
+        geofenceEnabled: true,
+        calibrated: true,
+        inside: false,
+        distance,
+        radius,
+        dwellSeconds: prevDwell ? prevDwell.accumulatedSeconds : 0,
+        requiredDwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+        serverTime: nowIST,
+      });
+    }
+
+    const nextSeconds = computeUpdatedDwellSeconds({
+      previousAccumulatedSeconds: prevDwell ? prevDwell.accumulatedSeconds : 0,
+      lastHeartbeatEpochMs: prevDwell ? prevDwell.lastHeartbeatEpochMs : null,
+      currentEpochMs: nowIST.epochMs,
+      maxGapSeconds: 45,
+    });
+
+    store.gpsDwellSessions[dwellKey] = {
+      roll: session.roll,
+      slotId: slot.id,
+      dateKey: nowIST.dateKey,
+      zoneId: zone.id,
+      accumulatedSeconds: nextSeconds,
+      lastHeartbeatEpochMs: nowIST.epochMs,
+      lastDistance: distance,
     };
+
+    if (nextSeconds >= REQUIRED_GPS_DWELL_SECONDS) {
+      const nextLog: AttendanceLog = {
+        id: `LOG-GPS-${crypto.randomUUID()}`,
+        uniqueKey,
+        dateKey: nowIST.dateKey,
+        dateStr: nowIST.dateKey,
+        timeRange: `${slot.start}–${slot.end}`,
+        slotId: slot.id,
+        subject: slot.subject,
+        type: slot.type,
+        credits: slot.baseCredits || 1,
+        status: 'PRESENT',
+        locked: true,
+        mode: `Auto-GPS 15m Verified (${distance}m)`,
+        zoneName: zone.name || slot.room || slot.zoneId,
+        serverRecordedAt: nowIST.serverIso,
+        updatedByRole: 'system_gps',
+        correctionRequestId: null,
+        previousStatus: existingTodayLog ? existingTodayLog.status : null,
+      };
+      const filtered = existingLogs.filter((l) => l.uniqueKey !== uniqueKey);
+      store.studentAttendanceLogs[session.roll] = [nextLog, ...filtered];
+      recomputeAndStoreStudentCredits(session.roll, session.branch, nowIST.serverIso);
+      saveStore();
+      return res.json({
+        ok: true,
+        marked: true,
+        reason: 'GPS_VERIFIED',
+        slotId: slot.id,
+        dateKey: nowIST.dateKey,
+        windowState,
+        geofenceEnabled: true,
+        calibrated: true,
+        inside: true,
+        distance,
+        radius,
+        dwellSeconds: nextSeconds,
+        requiredDwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+        serverTime: nowIST,
+        log: nextLog,
+      });
+    }
+
     saveStore();
-    return res.json({ ok: true });
+    return res.json({
+      ok: true,
+      marked: false,
+      reason: 'DWELL_IN_PROGRESS',
+      slotId: slot.id,
+      dateKey: nowIST.dateKey,
+      windowState,
+      geofenceEnabled: true,
+      calibrated: true,
+      inside: true,
+      distance,
+      radius,
+      dwellSeconds: nextSeconds,
+      requiredDwellSeconds: REQUIRED_GPS_DWELL_SECONDS,
+      serverTime: nowIST,
+    });
+  });
+
+  // Explicitly block ALL manual/backdated/edit/delete attendance requests from students
+  app.all(
+    [
+      '/api/student/attendance/manual',
+      '/api/student/attendance/manual/*',
+      '/api/student/attendance/mark',
+      '/api/student/attendance/edit',
+      '/api/student/attendance/delete',
+      '/api/student/attendance/backdate',
+    ],
+    requireStudentSession,
+    (_req, res) => {
+      return res.status(403).json({
+        error:
+          'Strict Attendance Lock: Manual, backdated, edited, or deleted attendance entries are forbidden. Attendance can only be recorded automatically via GPS during the active scheduled class or corrected by Admin approval.',
+        code: 'PAST_ATTENDANCE_LOCKED',
+        serverTime: getServerNowIST(),
+      });
+    }
+  );
+
+  // Student Correction Requests (read own + submit pending request only; cannot self-approve/edit/delete)
+  app.get('/api/student/correction-requests', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const requests = store.correctionRequests
+      .filter((r) => r.roll === session.roll)
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return res.json({ requests, serverTime: getServerNowIST() });
+  });
+
+  app.post('/api/student/correction-requests', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const nowIST = getServerNowIST();
+    const student = getEffectiveStudentRecord(session.roll);
+    if (!student) {
+      return res.status(404).json({ error: 'Student profile not found.' });
+    }
+
+    const validation = validateStudentCorrectionRequestInput(req.body || {}, nowIST.dateKey);
+    if (!validation.ok) {
+      return res.status(400).json({ error: validation.error });
+    }
+
+    // Check duplicate pending request for same student/date/subject/slot
+    const duplicate = store.correctionRequests.find(
+      (r) =>
+        r.roll === session.roll &&
+        r.status === 'pending' &&
+        r.dateKey === validation.dateKey &&
+        r.subject === validation.subject &&
+        (r.slotId || null) === validation.slotId
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        error: 'You already have a pending correction request for this class and date.',
+        code: 'DUPLICATE_REQUEST',
+      });
+    }
+
+    const existingLogs = store.studentAttendanceLogs[session.roll] || [];
+    const matchingLog = existingLogs.find(
+      (l) =>
+        (validation.slotId && l.dateKey === validation.dateKey && l.slotId === validation.slotId) ||
+        (!validation.slotId && l.dateKey === validation.dateKey && l.subject === validation.subject)
+    );
+    const currentAtt = store.studentAttendance[session.roll];
+
+    const item: AttendanceCorrectionRequest = {
+      id: `COR-${crypto.randomUUID()}`,
+      roll: session.roll,
+      studentName: student.fullName,
+      branch: session.branch,
+      subject: validation.subject,
+      dateKey: validation.dateKey,
+      requestedAttendedCredits: currentAtt ? currentAtt.attendedCredits : 0,
+      requestedConductedCredits: currentAtt ? currentAtt.conductedCredits : 0,
+      currentAttendedCredits: currentAtt ? currentAtt.attendedCredits : 0,
+      currentConductedCredits: currentAtt ? currentAtt.conductedCredits : 0,
+      reason: validation.reason,
+      requestedByRoll: session.roll,
+      requestedByName: student.fullName,
+      requestedByPosition: 'STUDENT',
+      requestType: 'historical_record',
+      requestedByRole: 'student',
+      slotId: validation.slotId,
+      timeRange: validation.timeRange || matchingLog?.timeRange || null,
+      previousStatus: matchingLog ? matchingLog.status : 'UNMARKED',
+      requestedStatus: validation.requestedStatus,
+      credits: matchingLog ? matchingLog.credits : validation.credits,
+      status: 'pending',
+      adminNote: '',
+      createdAt: nowIST.serverIso,
+      resolvedAt: null,
+    };
+
+    store.correctionRequests.unshift(item);
+    if (store.correctionRequests.length > 1000) {
+      store.correctionRequests.length = 1000;
+    }
+    saveStore();
+    return res.status(201).json({ request: item, serverTime: nowIST });
+  });
+
+  app.all(
+    ['/api/student/correction-requests/:id', '/api/student/correction-requests/:id/*'],
+    requireStudentSession,
+    (_req, res) => {
+      return res.status(403).json({
+        error: 'Only an authorized administrator can approve, reject, modify, or delete correction requests.',
+        code: 'ADMIN_ONLY',
+      });
+    }
+  );
+
+  // Hardened sync: NEVER allows students to inflate credits or submit backdated attendance logs.
+  // Recomputes strictly from server-authoritative attendance records and returns latest state.
+  app.post('/api/student/attendance-sync', requireStudentSession, (req: AuthenticatedRequest, res) => {
+    const session = req.session as StudentSession;
+    const nowIST = getServerNowIST();
+    const serverLogs = store.studentAttendanceLogs[session.roll] || [];
+    const existing = store.studentAttendance[session.roll];
+
+    let attendedCredits = existing ? existing.attendedCredits : 0;
+    let conductedCredits = existing ? existing.conductedCredits : 0;
+
+    if (serverLogs.length > 0) {
+      const computed = calculateCreditsFromLogs(serverLogs);
+      attendedCredits = computed.attendedCredits;
+      conductedCredits = computed.conductedCredits;
+      store.studentAttendance[session.roll] = {
+        roll: session.roll,
+        branch: session.branch,
+        attendedCredits,
+        conductedCredits,
+        lastSyncedAt: nowIST.serverIso,
+      };
+      saveStore();
+    } else if (!existing) {
+      store.studentAttendance[session.roll] = {
+        roll: session.roll,
+        branch: session.branch,
+        attendedCredits: 0,
+        conductedCredits: 0,
+        lastSyncedAt: nowIST.serverIso,
+      };
+      saveStore();
+    }
+
+    return res.json({
+      ok: true,
+      lockedPolicy: true,
+      serverTime: nowIST,
+      attendedCredits,
+      conductedCredits,
+      logs: serverLogs,
+    });
+  });
+
+  // Block any unexpected write methods on attendance records from student session
+  app.all('/api/student/attendance/*', requireStudentSession, (_req, res) => {
+    return res.status(403).json({
+      error: 'Direct attendance modification is disabled. Use GPS verification during class or submit a correction request.',
+      code: 'PAST_ATTENDANCE_LOCKED',
+    });
   });
 
   app.get('/api/section/feed', requireStudentSession, (req: AuthenticatedRequest, res) => {

@@ -78,7 +78,7 @@ export function LiveEngineBanner({
   let meta = '';
   let zoneName = 'No Active Zone';
   let distanceDisplay = '—';
-  let statusBarLabel = isPast6PM ? 'Records locked after 6:00 PM' : 'Unlocks until 6:00 PM';
+  let statusBarLabel = 'Server-locked IST · 60m geofence · 15m GPS auto-mark';
   let showDwell = false;
   let currentDwell = 0;
   let showCancelBtn = false;
@@ -151,8 +151,8 @@ export function LiveEngineBanner({
     primaryWord = now.dayName === 'Sunday' ? 'Sunday' : 'All Classes';
     secondaryWord = now.dayName === 'Sunday' ? 'No Classes' : 'Completed';
     meta = isPast6PM
-      ? 'Past 6:00 PM · Today’s attendance records are locked.'
-      : 'Absent slots remain editable until 6:00 PM.';
+      ? 'Past 6:00 PM IST · Today’s attendance records are server-locked.'
+      : 'Ended periods are locked · Submit a correction request for Admin review.';
   }
 
   const pctDwell = Math.min(100, (currentDwell / REQUIRED_DWELL_SECONDS) * 100);
@@ -198,7 +198,7 @@ export function LiveEngineBanner({
         </div>
 
         <div className="text-left sm:text-right font-mono-tabular text-xs text-[var(--on-hero-muted)] shrink-0">
-          <div className="font-semibold text-[var(--on-hero)]">{now.displayTime}</div>
+          <div className="font-semibold text-[var(--on-hero)]">{now.displayTime} IST</div>
           <div>
             {now.dayName.slice(0, 3)} · {gpsStatus}
           </div>

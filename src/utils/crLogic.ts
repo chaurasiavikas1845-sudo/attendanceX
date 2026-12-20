@@ -18,6 +18,7 @@ export const CR_POSITION_LABELS: Record<CRPosition, string> = {
 
 export function getAuthorPositionLabel(pos: AnnouncementAuthorPosition): string {
   if (pos === 'ADMIN') return 'Admin';
+  if (pos === 'STUDENT') return 'Student';
   return CR_POSITION_LABELS[pos];
 }
 
